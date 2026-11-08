@@ -1,4 +1,5 @@
-from urllib.parse import urlsplit
+import re
+from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from bs4 import BeautifulSoup
 import requests
@@ -15,25 +16,48 @@ def validate_udisc_event_url(url: str | None) -> str:
     try:
         parsed = urlsplit(url.strip())
         port = parsed.port
+        query_items = parse_qsl(parsed.query, keep_blank_values=True, strict_parsing=True)
     except ValueError as exc:
         raise InvalidUDiscEventURL('Enter a valid UDisc event URL.') from exc
 
     path_parts = parsed.path.strip('/').split('/')
+    has_leaderboard_path = len(path_parts) == 3 and path_parts[2] == 'leaderboard'
+    has_event_path = len(path_parts) == 2
+    valid_leaderboard_query = (
+        not query_items
+        or (
+            len(query_items) == 2
+            and {key for key, _ in query_items} == {'round', 'view'}
+            and re.fullmatch(
+                r'[0-9]+',
+                next(value for key, value in query_items if key == 'round'),
+            )
+            and next(value for key, value in query_items if key == 'view') == 'scores'
+        )
+    )
     if (
         parsed.scheme != 'https'
         or parsed.hostname != 'udisc.com'
         or parsed.username is not None
         or parsed.password is not None
         or port not in (None, 443)
-        or len(path_parts) != 2
+        or not (has_event_path or has_leaderboard_path)
         or path_parts[0] != 'events'
         or not path_parts[1]
-        or not path_parts[1].isalnum()
+        or re.fullmatch(r'[A-Za-z0-9-]+', path_parts[1]) is None
         or parsed.fragment
+        or (has_leaderboard_path and not valid_leaderboard_query)
     ):
         raise InvalidUDiscEventURL('Enter a valid UDisc event URL.')
 
-    return f'https://udisc.com/events/{path_parts[1]}'
+    event_url = f'https://udisc.com/events/{path_parts[1]}'
+    if not has_leaderboard_path:
+        return event_url
+
+    leaderboard_url = f'{event_url}/leaderboard'
+    if query_items:
+        leaderboard_url = f'{leaderboard_url}?{urlencode(query_items)}'
+    return leaderboard_url
 
 
 def scrape_results_page(url_code: str) -> list:

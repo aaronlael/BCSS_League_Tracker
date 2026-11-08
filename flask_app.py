@@ -131,7 +131,7 @@ def new_score_entry():
         except InvalidUDiscEventURL:
             flash(
                 "Invalid UDisc event URL. Enter a URL like "
-                "https://udisc.com/events/..."
+                "https://udisc.com/events/event-name/leaderboard?round=1&view=scores"
             )
             return redirect(url_for("new_score_entry"))
         # participants from entry form today

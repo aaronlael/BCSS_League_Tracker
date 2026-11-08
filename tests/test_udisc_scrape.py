@@ -6,6 +6,14 @@ import udisc_scrape
 
 
 class UDiscEventURLTests(unittest.TestCase):
+    def test_accepts_scoreboard_url_with_hyphenated_event_slug(self):
+        url = (
+            'https://udisc.com/events/'
+            'breaking-chains-sober-sundays-sober-sundays-kbed6w/'
+            'leaderboard?round=1&view=scores'
+        )
+        self.assertEqual(udisc_scrape.validate_udisc_event_url(url), url)
+
     def test_accepts_canonical_event_url_and_discards_query(self):
         self.assertEqual(
             udisc_scrape.validate_udisc_event_url(
@@ -22,6 +30,8 @@ class UDiscEventURLTests(unittest.TestCase):
             'https://user@udisc.com/events/Event123',
             'https://udisc.com:8443/events/Event123',
             'https://udisc.com/events/Event123/extra',
+            'https://udisc.com/events/Event123/leaderboard?round=1&view=players',
+            'https://udisc.com/events/Event123/leaderboard?round=1&admin=true',
             'https://udisc.com/events/',
             'https://udisc.com.evil/events/Event123',
             'https://udisc.com/events/Event123#fragment',
@@ -55,6 +65,27 @@ class UDiscEventURLTests(unittest.TestCase):
             timeout=(5, 20),
             allow_redirects=False,
         )
+
+    def test_scraper_preserves_scoreboard_path_and_query(self):
+        url = (
+            'https://udisc.com/events/'
+            'breaking-chains-sober-sundays-sober-sundays-kbed6w/'
+            'leaderboard?round=1&view=scores'
+        )
+        response = types.SimpleNamespace(
+            status_code=200,
+            content=b'<html></html>',
+            raise_for_status=lambda: None,
+        )
+        with (
+            patch.object(udisc_scrape.requests, 'get', return_value=response) as get,
+            patch.object(udisc_scrape, 'BeautifulSoup') as soup_factory,
+        ):
+            table = soup_factory.return_value.find.return_value.find.return_value
+            table.find_all.return_value = []
+            self.assertEqual(udisc_scrape.scrape_results_page(url), [])
+
+        get.assert_called_once_with(url, timeout=(5, 20), allow_redirects=False)
 
     def test_invalid_url_is_rejected_before_request(self):
         with patch.object(udisc_scrape.requests, 'get') as get:

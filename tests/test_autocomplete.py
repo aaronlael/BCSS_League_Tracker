@@ -1,3 +1,4 @@
+import datetime as dt
 import importlib.util
 import sys
 import types
@@ -103,6 +104,47 @@ class AutocompleteDatabaseTests(unittest.TestCase):
         self.assertEqual(connection.test_cursor.parameters, ('Recent Player',))
         self.assertIn('tag_out IS NOT NULL', connection.test_cursor.query)
         self.assertIn('ORDER BY date DESC, id DESC', connection.test_cursor.query)
+        self.assertIn('LIMIT 1', connection.test_cursor.query)
+
+    def test_round_tag_lookup_uses_date_and_tag_number(self):
+        class Cursor:
+            query = None
+            parameters = None
+
+            def execute(self, query, parameters):
+                self.query = query
+                self.parameters = parameters
+
+            def fetchone(self):
+                return ('Registered Player',)
+
+            def close(self):
+                pass
+
+        class Connection:
+            def __init__(self):
+                self.test_cursor = Cursor()
+
+            def cursor(self):
+                return self.test_cursor
+
+            def is_connected(self):
+                return True
+
+            def close(self):
+                pass
+
+        connection = Connection()
+        with patch.object(db, 'connect_to_mysql', return_value=(connection, None)):
+            name, error = db.get_player_for_tag_on_date('2026-11-09', '42')
+
+        self.assertIsNone(error)
+        self.assertEqual(name, 'Registered Player')
+        self.assertEqual(
+            connection.test_cursor.parameters,
+            (dt.datetime(2026, 11, 9).date(), '42'),
+        )
+        self.assertIn('WHERE date = %s AND tag_in = %s', connection.test_cursor.query)
         self.assertIn('LIMIT 1', connection.test_cursor.query)
 
     def test_tag_holder_query_includes_record_id_required_by_selector(self):

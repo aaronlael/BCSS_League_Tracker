@@ -3,7 +3,7 @@ import datetime as dt
 import hmac
 import secrets
 from auth import requires_auth
-from db import add_player, add_ctp, get_ctp, get_ctp_wrap, get_players, get_player_history, get_player_most_recent_tag, get_tag_history, get_tag_holders, update_player_place, update_tag_out, wrap_up, get_players_detailed, delete_player, return_users_from_individuals, get_player_stats_by_tag, get_scoreboard_url, get_todays_player_handicaps
+from db import add_player, add_ctp, get_ctp, get_ctp_wrap, get_players, get_player_for_tag_on_date, get_player_history, get_player_most_recent_tag, get_tag_history, get_tag_holders, update_player_place, update_tag_out, wrap_up, get_players_detailed, delete_player, return_users_from_individuals, get_player_stats_by_tag, get_scoreboard_url, get_todays_player_handicaps
 from disc_choice import punishment
 from flask import (
     Flask,
@@ -93,6 +93,20 @@ def inputUser():
             tag_number = request.form.get("tagNumber")
         else:
             tag_number = None
+        if tag_number:
+            registered_player, lookup_error = get_player_for_tag_on_date(
+                dt_val, tag_number
+            )
+            if lookup_error:
+                flash(f"Could not verify tag {tag_number}: {lookup_error}", "error")
+                return redirect(url_for("inputUser"))
+            if registered_player:
+                flash(
+                    f"Tag {tag_number} is already registered to "
+                    f"{registered_player}.",
+                    "error",
+                )
+                return redirect(url_for("inputUser"))
         payout = request.form.get("payout") is not None #check if box is checked
         ctp1 = request.form.get("ctp1") is not None
         ctp2 = request.form.get("ctp2") is not None

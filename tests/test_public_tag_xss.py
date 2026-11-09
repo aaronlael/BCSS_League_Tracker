@@ -15,6 +15,7 @@ for function_name in (
     'get_ctp',
     'get_ctp_wrap',
     'get_players',
+    'get_player_for_tag_on_date',
     'get_player_history',
     'get_player_most_recent_tag',
     'get_tag_history',
@@ -127,6 +128,38 @@ class PublicTagHistorySecurityTests(unittest.TestCase):
             body,
             r'<input type="hidden" name="csrf_token" value="[A-Za-z0-9_-]{40,}">',
         )
+
+    def test_sign_in_rejects_tag_already_registered_today(self):
+        client = flask_app.app.test_client()
+        with client.session_transaction() as session:
+            session['csrf_token'] = 'test-token'
+
+        with (
+            patch.object(
+                flask_app,
+                'get_player_for_tag_on_date',
+                return_value=('Already Registered Player', None),
+            ),
+            patch.object(flask_app, 'add_player') as add_player,
+        ):
+            response = client.post(
+                '/',
+                data={
+                    'csrf_token': 'test-token',
+                    'name': 'New Player',
+                    'tag': 'on',
+                    'tagNumber': '42',
+                },
+                headers={'Authorization': 'Basic dGVzdC11c2VyOnRlc3QtcGFzc3dvcmQ='},
+                follow_redirects=True,
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(
+            'Tag 42 is already registered to Already Registered Player.',
+            response.get_data(as_text=True),
+        )
+        add_player.assert_not_called()
 
     def test_public_ctp_post_without_csrf_token_is_rejected(self):
         client = flask_app.app.test_client()

@@ -92,6 +92,39 @@ def get_players(date_str) -> tuple:
             mydb.close()
 
 
+def get_player_for_tag_on_date(date_str, tag_number) -> tuple:
+    try:
+        date_object = dt.datetime.strptime(date_str, "%Y-%m-%d").date()
+    except ValueError:
+        return None, "Invalid date format. Please use YYYY-MM-DD."
+
+    mydb, error_message = connect_to_mysql()
+    if error_message:
+        print(f"Database connection issue: {error_message}")
+        return None, error_message
+
+    mycursor = None
+    try:
+        mycursor = mydb.cursor()
+        sql = """
+            SELECT name
+            FROM BCSS_Players
+            WHERE date = %s AND tag_in = %s
+            LIMIT 1
+        """
+        mycursor.execute(sql, (date_object, tag_number))
+        result = mycursor.fetchone()
+        return (result[0] if result else None), None
+    except mysql.connector.Error as err:
+        print(f"Error retrieving player for tag: {err}")
+        return None, str(err)
+    finally:
+        if mycursor:
+            mycursor.close()
+        if mydb and mydb.is_connected():
+            mydb.close()
+
+
 
 def update_player_place(player_updates):
     """Updates the 'place' for multiple players in the database.

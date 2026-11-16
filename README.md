@@ -9,6 +9,7 @@ A Flask app for tracking the Breaking Chains Sober Sundays disc golf league. It 
 - Calculate payouts and update bag-tag holders from round results.
 - Review current tags, tag history, round results, CTPs, and handicaps.
 - Suggest known player names during sign-in and fill in their latest recorded tag.
+- Record $10 tag sales by season, with buyer autocomplete, tag numbers, and annual totals.
 - Keep player and round data in the league's MySQL database.
 - Scrape upcoming UDisc league events and update their scoreboard URLs.
 
@@ -67,7 +68,38 @@ Run the unit tests with the standard library:
 python -m unittest discover -s tests -v
 ```
 
-The tests cover payout totals and ties, tag-holder selection, autocomplete/tag lookup queries, and CSRF rejection. Database calls are stubbed; running the tests does not require the league database.
+The tests cover payout totals and ties, tag-holder selection, autocomplete/tag lookup queries, tag and ace-pot access/validation, and CSRF rejection. Database calls are stubbed; running the tests does not require the league database.
+
+### League utility tables
+
+Before deploying the tag sales page and ace pot tracker, create their MySQL tables in the configured league database:
+
+```sql
+CREATE TABLE BCSS_Tag_Sales (
+    id INT NOT NULL AUTO_INCREMENT,
+    season_year SMALLINT UNSIGNED NOT NULL,
+    sale_date DATE NOT NULL,
+    buyer_name VARCHAR(255) NOT NULL,
+    tag_number INT UNSIGNED NOT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_bcss_tag_sales_season_tag (season_year, tag_number),
+    KEY idx_bcss_tag_sales_season_date (season_year, sale_date, id)
+);
+
+CREATE TABLE BCSS_Ace_Pot_Transactions (
+    id INT NOT NULL AUTO_INCREMENT,
+    transaction_date DATE NOT NULL,
+    transaction_type ENUM('contribution', 'addition', 'cash_out') NOT NULL,
+    amount DECIMAL(10, 2) NOT NULL,
+    player_name VARCHAR(255),
+    PRIMARY KEY (id),
+    KEY idx_bcss_ace_pot_date (transaction_date, id)
+);
+```
+
+Tag sales are tracked independently for each season, starting in 2027. The page lists seasons from 2027 onward and the total is calculated at $10 per recorded tag.
+
+The ace pot carries forward between years. Each successful sign-in with Ace Pot checked adds a $1 contribution atomically with the player entry. Manual additions and cash-outs are recorded in the transaction table; cash-outs require a player name and cannot exceed the current balance. If there is already money in the ace pot when enabling tracking, record its opening balance using the Add to the pot form.
 
 ## Deploying on PythonAnywhere
 

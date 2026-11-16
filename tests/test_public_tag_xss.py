@@ -1,7 +1,9 @@
+import datetime as dt
 import importlib.util
 import sys
 import types
 import unittest
+from decimal import Decimal
 from pathlib import Path
 from unittest.mock import patch
 
@@ -29,6 +31,11 @@ for function_name in (
     'get_player_stats_by_tag',
     'get_scoreboard_url',
     'get_todays_player_handicaps',
+    'get_tag_sale_years',
+    'get_tag_sales',
+    'add_tag_sale',
+    'get_ace_pot_summary',
+    'add_ace_pot_transaction',
 ):
     setattr(db_stub, function_name, lambda *args, **kwargs: None)
 
@@ -128,6 +135,171 @@ class PublicTagHistorySecurityTests(unittest.TestCase):
             body,
             r'<input type="hidden" name="csrf_token" value="[A-Za-z0-9_-]{40,}">',
         )
+
+    def test_tag_sales_requires_authentication_and_renders_yearly_form(self):
+        client = flask_app.app.test_client()
+        self.assertEqual(client.get('/tagsales').status_code, 401)
+
+        with (
+            patch.object(flask_app, 'get_tag_sale_years', return_value=([2027], None)),
+            patch.object(
+                flask_app,
+                'get_tag_sales',
+                return_value=([(dt.date(2027, 1, 2), 'League Player', 12)], None),
+            ),
+            patch.object(
+                flask_app,
+                'get_ace_pot_summary',
+                return_value=(
+                    Decimal('10.50'),
+                    [(dt.date(2027, 1, 3), 'contribution', 1, 'League Player')],
+                    None,
+                ),
+            ),
+        ):
+            response = client.get(
+                '/tagsales',
+                headers={'Authorization': 'Basic dGVzdC11c2VyOnRlc3QtcGFzc3dvcmQ='},
+            )
+
+        body = response.get_data(as_text=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('Tag Sales', body)
+        self.assertIn('2027', body)
+        self.assertIn('buyer_name', body)
+        self.assertIn('tag_number', body)
+        self.assertIn('League Player', body)
+        self.assertIn('1 sold', body)
+        self.assertIn('$10.00', body)
+        self.assertIn('$10.50', body)
+        self.assertIn('Sign-in contribution', body)
+
+    def test_tag_sale_post_validates_fields_and_records_sale(self):
+        client = flask_app.app.test_client()
+        with client.session_transaction() as session:
+            session['csrf_token'] = 'test-token'
+
+        with (
+            patch.object(flask_app, 'get_tag_sale_years', return_value=([2027], None)),
+            patch.object(
+                flask_app,
+                'add_tag_sale',
+                return_value=(True, None),
+            ) as add_tag_sale,
+        ):
+            invalid_response = client.post(
+                '/tagsales',
+                data={
+                    'csrf_token': 'test-token',
+                    'year': '2027',
+                    'sale_date': '2026-12-31',
+                    'buyer_name': 'League Player',
+                    'tag_number': '12',
+                },
+                headers={'Authorization': 'Basic dGVzdC11c2VyOnRlc3QtcGFzc3dvcmQ='},
+            )
+            add_tag_sale.assert_not_called()
+
+            valid_response = client.post(
+                '/tagsales',
+                data={
+                    'csrf_token': 'test-token',
+                    'year': '2027',
+                    'sale_date': '2027-01-02',
+                    'buyer_name': ' League Player ',
+                    'tag_number': '12',
+                },
+                headers={'Authorization': 'Basic dGVzdC11c2VyOnRlc3QtcGFzc3dvcmQ='},
+            )
+
+        self.assertEqual(invalid_response.status_code, 302)
+        self.assertEqual(valid_response.status_code, 302)
+        add_tag_sale.assert_called_once_with(
+            2027,
+            dt.date(2027, 1, 2),
+            'League Player',
+            12,
+        )
+
+    def test_ace_pot_addition_and_cash_out_are_recorded(self):
+        client = flask_app.app.test_client()
+        with client.session_transaction() as session:
+            session['csrf_token'] = 'test-token'
+
+        with (
+            patch.object(flask_app, 'get_tag_sale_years', return_value=([2027], None)),
+            patch.object(
+                flask_app,
+                'add_ace_pot_transaction',
+                return_value=(True, None),
+            ) as add_transaction,
+        ):
+            addition_response = client.post(
+                '/tagsales',
+                data={
+                    'csrf_token': 'test-token',
+                    'year': '2027',
+                    'action': 'ace_pot_add',
+                    'amount': '5.25',
+                    'player_name': 'Donor',
+                },
+                headers={'Authorization': 'Basic dGVzdC11c2VyOnRlc3QtcGFzc3dvcmQ='},
+            )
+            cash_out_response = client.post(
+                '/tagsales',
+                data={
+                    'csrf_token': 'test-token',
+                    'year': '2027',
+                    'action': 'ace_pot_cash_out',
+                    'amount': '6.00',
+                    'player_name': 'Winner',
+                },
+                headers={'Authorization': 'Basic dGVzdC11c2VyOnRlc3QtcGFzc3dvcmQ='},
+            )
+
+        self.assertEqual(addition_response.status_code, 302)
+        self.assertEqual(cash_out_response.status_code, 302)
+        self.assertEqual(add_transaction.call_count, 2)
+        self.assertEqual(
+            add_transaction.call_args_list[0].args[1:],
+            ('addition', Decimal('5.25'), 'Donor'),
+        )
+        self.assertEqual(
+            add_transaction.call_args_list[1].args[1:],
+            ('cash_out', Decimal('6.00'), 'Winner'),
+        )
+
+    def test_ace_pot_cash_out_requires_player_name(self):
+        client = flask_app.app.test_client()
+        with client.session_transaction() as session:
+            session['csrf_token'] = 'test-token'
+
+        with (
+            patch.object(flask_app, 'get_tag_sale_years', return_value=([2027], None)),
+            patch.object(flask_app, 'get_tag_sales', return_value=([], None)),
+            patch.object(
+                flask_app,
+                'get_ace_pot_summary',
+                return_value=(Decimal('0.00'), [], None),
+            ),
+            patch.object(flask_app, 'add_ace_pot_transaction') as add_transaction,
+        ):
+            response = client.post(
+                '/tagsales',
+                data={
+                    'csrf_token': 'test-token',
+                    'year': '2027',
+                    'action': 'ace_pot_cash_out',
+                    'amount': '1.00',
+                    'player_name': ' ',
+                },
+                headers={'Authorization': 'Basic dGVzdC11c2VyOnRlc3QtcGFzc3dvcmQ='},
+                follow_redirects=True,
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('Enter the player receiving the ace pot cash-out.', response.get_data(as_text=True))
+        add_transaction.assert_not_called()
 
     def test_sign_in_rejects_tag_already_registered_today(self):
         client = flask_app.app.test_client()

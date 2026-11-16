@@ -1,5 +1,6 @@
 
 import datetime as dt
+from decimal import Decimal, InvalidOperation
 import mysql.connector
 import os
 import pytz
@@ -33,6 +34,7 @@ def add_player(player_data) -> bool:
         print(f"Database connection issue: {error_message}")
         return False, error_message
 
+    mycursor = None
     try:
         mycursor = mydb.cursor()
         sql = """
@@ -52,16 +54,28 @@ def add_player(player_data) -> bool:
             player_data.get("payout_dollars")
         )
         mycursor.execute(sql, val)
+        player_rowcount = mycursor.rowcount
+        if player_data.get("ace_pot"):
+            mycursor.execute("""
+                INSERT INTO BCSS_Ace_Pot_Transactions
+                    (transaction_date, transaction_type, amount, player_name)
+                VALUES (%s, 'contribution', %s, %s)
+            """, (
+                player_data.get("date"),
+                Decimal("1.00"),
+                player_data.get("name"),
+            ))
         mydb.commit()
-        print(mycursor.rowcount, "record inserted.")
+        print(player_rowcount, "record inserted.")
         return True, None #return success and no error
     except mysql.connector.Error as err:
         print(f"Error inserting player: {err}")
         mydb.rollback() #rollback on error
         return False, str(err)
     finally:
-        if mydb and mydb.is_connected():
+        if mycursor:
             mycursor.close()
+        if mydb and mydb.is_connected():
             mydb.close()
 
 def get_players(date_str) -> tuple:
@@ -582,6 +596,186 @@ def return_users_from_individuals() -> tuple:
             mycursor.close()
         if mydb and mydb.is_connected():
             mydb.close()
+
+
+def get_tag_sale_years() -> tuple:
+    """Return years with tag sales on or after the 2027 season start."""
+    mydb, error_message = connect_to_mysql()
+    if error_message:
+        print(f"Database connection issue: {error_message}")
+        return None, error_message
+
+    mycursor = None
+    try:
+        mycursor = mydb.cursor()
+        mycursor.execute("""
+            SELECT DISTINCT season_year
+            FROM BCSS_Tag_Sales
+            WHERE season_year >= 2027
+            ORDER BY season_year DESC
+        """)
+        return [row[0] for row in mycursor.fetchall()], None
+    except mysql.connector.Error as err:
+        print(f"Error retrieving tag sale years: {err}")
+        return None, str(err)
+    finally:
+        if mycursor:
+            mycursor.close()
+        if mydb and mydb.is_connected():
+            mydb.close()
+
+
+def get_tag_sales(year: int) -> tuple:
+    """Return tag sales for one season, ordered by sale date and entry."""
+    mydb, error_message = connect_to_mysql()
+    if error_message:
+        print(f"Database connection issue: {error_message}")
+        return None, error_message
+
+    mycursor = None
+    try:
+        mycursor = mydb.cursor()
+        mycursor.execute("""
+            SELECT sale_date, buyer_name, tag_number
+            FROM BCSS_Tag_Sales
+            WHERE season_year = %s
+            ORDER BY sale_date, id
+        """, (year,))
+        return mycursor.fetchall(), None
+    except mysql.connector.Error as err:
+        print(f"Error retrieving tag sales: {err}")
+        return None, str(err)
+    finally:
+        if mycursor:
+            mycursor.close()
+        if mydb and mydb.is_connected():
+            mydb.close()
+
+
+def add_tag_sale(year: int, sale_date, buyer_name: str, tag_number: int) -> tuple:
+    """Record the sale of one tag for a season."""
+    mydb, error_message = connect_to_mysql()
+    if error_message:
+        print(f"Database connection issue: {error_message}")
+        return False, error_message
+
+    mycursor = None
+    try:
+        mycursor = mydb.cursor()
+        mycursor.execute("""
+            INSERT INTO BCSS_Tag_Sales (season_year, sale_date, buyer_name, tag_number)
+            VALUES (%s, %s, %s, %s)
+        """, (year, sale_date, buyer_name, tag_number))
+        mydb.commit()
+        return True, None
+    except mysql.connector.Error as err:
+        print(f"Error recording tag sale: {err}")
+        mydb.rollback()
+        return False, str(err)
+    finally:
+        if mycursor:
+            mycursor.close()
+        if mydb and mydb.is_connected():
+            mydb.close()
+
+
+def get_ace_pot_summary() -> tuple:
+    """Return the carry-forward ace pot balance and its transaction history."""
+    mydb, error_message = connect_to_mysql()
+    if error_message:
+        print(f"Database connection issue: {error_message}")
+        return None, None, error_message
+
+    mycursor = None
+    try:
+        mycursor = mydb.cursor()
+        mycursor.execute("""
+            SELECT COALESCE(SUM(
+                CASE
+                    WHEN transaction_type = 'cash_out' THEN -amount
+                    ELSE amount
+                END
+            ), 0)
+            FROM BCSS_Ace_Pot_Transactions
+        """)
+        balance = mycursor.fetchone()[0]
+        mycursor.execute("""
+            SELECT transaction_date, transaction_type, amount, player_name
+            FROM BCSS_Ace_Pot_Transactions
+            ORDER BY id DESC
+        """)
+        return balance, mycursor.fetchall(), None
+    except mysql.connector.Error as err:
+        print(f"Error retrieving ace pot transactions: {err}")
+        return None, None, str(err)
+    finally:
+        if mycursor:
+            mycursor.close()
+        if mydb and mydb.is_connected():
+            mydb.close()
+
+
+def add_ace_pot_transaction(
+    transaction_date,
+    transaction_type: str,
+    amount: Decimal,
+    player_name: str | None = None,
+) -> tuple:
+    """Record a positive addition or cash-out, preventing withdrawals over balance."""
+    if transaction_type not in {"addition", "cash_out"}:
+        return False, "Invalid ace pot transaction type."
+    if not amount.is_finite() or amount <= 0:
+        return False, "Amount must be greater than zero."
+    if amount > Decimal("99999999.99"):
+        return False, "Amount exceeds the supported maximum."
+    try:
+        rounded_amount = amount.quantize(Decimal("0.01"))
+    except InvalidOperation:
+        return False, "Amount cannot have more than two decimal places."
+    if amount != rounded_amount:
+        return False, "Amount cannot have more than two decimal places."
+    if transaction_type == "cash_out" and not player_name:
+        return False, "A player name is required for a cash-out."
+
+    mydb, error_message = connect_to_mysql()
+    if error_message:
+        print(f"Database connection issue: {error_message}")
+        return False, error_message
+
+    mycursor = None
+    try:
+        mycursor = mydb.cursor()
+        if transaction_type == "cash_out":
+            mycursor.execute("""
+                SELECT COALESCE(SUM(
+                    CASE
+                        WHEN transaction_type = 'cash_out' THEN -amount
+                        ELSE amount
+                    END
+                ), 0)
+                FROM BCSS_Ace_Pot_Transactions
+            """)
+            balance = mycursor.fetchone()[0]
+            if amount > balance:
+                return False, "Cash-out amount cannot exceed the current ace pot balance."
+
+        mycursor.execute("""
+            INSERT INTO BCSS_Ace_Pot_Transactions
+                (transaction_date, transaction_type, amount, player_name)
+            VALUES (%s, %s, %s, %s)
+        """, (transaction_date, transaction_type, amount, player_name))
+        mydb.commit()
+        return True, None
+    except mysql.connector.Error as err:
+        print(f"Error recording ace pot transaction: {err}")
+        mydb.rollback()
+        return False, str(err)
+    finally:
+        if mycursor:
+            mycursor.close()
+        if mydb and mydb.is_connected():
+            mydb.close()
+
 
 def insert_users_into_individuals(users) -> tuple:
     """take returned values from udisc webscraping of user names and insert them into the

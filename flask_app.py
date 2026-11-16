@@ -3,7 +3,8 @@ import datetime as dt
 import hmac
 import secrets
 from auth import requires_auth
-from db import add_player, add_ctp, get_ctp, get_ctp_wrap, get_players, get_player_for_tag_on_date, get_player_history, get_player_most_recent_tag, get_tag_history, get_tag_holders, update_player_place, update_tag_out, wrap_up, get_players_detailed, delete_player, return_users_from_individuals, get_player_stats_by_tag, get_scoreboard_url, get_todays_player_handicaps
+from decimal import Decimal, InvalidOperation
+from db import add_player, add_ctp, get_ctp, get_ctp_wrap, get_players, get_player_for_tag_on_date, get_player_history, get_player_most_recent_tag, get_tag_history, get_tag_holders, update_player_place, update_tag_out, wrap_up, get_players_detailed, delete_player, return_users_from_individuals, get_player_stats_by_tag, get_scoreboard_url, get_todays_player_handicaps, get_tag_sale_years, get_tag_sales, add_tag_sale, get_ace_pot_summary, add_ace_pot_transaction
 from disc_choice import punishment
 from flask import (
     Flask,
@@ -352,6 +353,135 @@ def tag_summary():
         for td in tag_data:
             tag_view_data.append({"name" : td[0], "tag" : td[1], "date" : td[2]})
         return render_template("tagsummary.html", data=tag_view_data)
+
+
+@app.route('/tagsales', methods=["GET", "POST"])
+@requires_auth
+def tag_sales():
+    first_sales_year = 2027
+    current_year = max(dt.datetime.now(MOUNTAIN_TZ).year, first_sales_year)
+
+    sales_years, error = get_tag_sale_years()
+    if error:
+        return error
+
+    available_years = sorted(
+        set(range(first_sales_year, current_year + 1))
+        | {year for year in sales_years if year >= first_sales_year},
+        reverse=True,
+    )
+    selected_year = current_year
+    year_value = request.values.get("year")
+    if year_value:
+        try:
+            requested_year = int(year_value)
+        except ValueError:
+            requested_year = None
+        if requested_year in available_years:
+            selected_year = requested_year
+        else:
+            flash("Please select a valid tag sales year.", "error")
+
+    if request.method == "POST":
+        action = request.form.get("action", "tag_sale")
+        if action in {"ace_pot_add", "ace_pot_cash_out"}:
+            amount_value = request.form.get("amount", "").strip()
+            player_name = request.form.get("player_name", "").strip()
+            try:
+                amount = Decimal(amount_value)
+                rounded_amount = amount.quantize(Decimal("0.01"))
+            except (InvalidOperation, ValueError):
+                amount = Decimal("0")
+                rounded_amount = amount
+
+            if (
+                not amount.is_finite()
+                or amount <= 0
+                or amount > Decimal("99999999.99")
+                or amount != rounded_amount
+            ):
+                flash("Enter a positive amount with no more than two decimal places.", "error")
+            elif action == "ace_pot_cash_out" and not player_name:
+                flash("Enter the player receiving the ace pot cash-out.", "error")
+            else:
+                transaction_type = (
+                    "addition" if action == "ace_pot_add" else "cash_out"
+                )
+                added, add_error = add_ace_pot_transaction(
+                    dt.datetime.now(MOUNTAIN_TZ).date(),
+                    transaction_type,
+                    amount,
+                    player_name or None,
+                )
+                if added:
+                    if transaction_type == "addition":
+                        flash(f"${amount:.2f} added to the ace pot.", "success")
+                    else:
+                        flash(
+                            f"${amount:.2f} cashed out to {player_name}.",
+                            "success",
+                        )
+                else:
+                    flash(f"Could not update the ace pot: {add_error}", "error")
+            return redirect(url_for("tag_sales", year=selected_year))
+        if action != "tag_sale":
+            flash("Invalid tag sales action.", "error")
+            return redirect(url_for("tag_sales", year=selected_year))
+
+        sale_date_value = request.form.get("sale_date", "").strip()
+        buyer_name = request.form.get("buyer_name", "").strip()
+        tag_number_value = request.form.get("tag_number", "").strip()
+        try:
+            sale_date = dt.datetime.strptime(sale_date_value, "%Y-%m-%d").date()
+            tag_number = int(tag_number_value)
+        except ValueError:
+            flash("Enter a valid sale date and positive tag number.", "error")
+        else:
+            if (
+                sale_date.year != selected_year
+                or selected_year < first_sales_year
+                or not buyer_name
+                or tag_number <= 0
+            ):
+                flash(
+                    "Enter a buyer, a positive tag number, and a sale date "
+                    "within the selected year.",
+                    "error",
+                )
+            else:
+                added, add_error = add_tag_sale(
+                    selected_year, sale_date, buyer_name, tag_number
+                )
+                if added:
+                    flash(
+                        f"Tag {tag_number} sold to {buyer_name} for $10.",
+                        "success",
+                    )
+                else:
+                    flash(f"Could not record tag sale: {add_error}", "error")
+        return redirect(url_for("tag_sales", year=selected_year))
+
+    sales, error = get_tag_sales(selected_year)
+    if error:
+        return error
+    ace_pot_balance, ace_pot_transactions, error = get_ace_pot_summary()
+    if error:
+        return error
+    today = dt.datetime.now(MOUNTAIN_TZ).date()
+    default_sale_date = (
+        today if today.year == selected_year
+        else dt.date(selected_year, 1, 1)
+    )
+    return render_template(
+        "tag_sales.html",
+        sales=sales,
+        years=available_years,
+        selected_year=selected_year,
+        default_sale_date=default_sale_date.isoformat(),
+        total=len(sales) * 10,
+        ace_pot_balance=ace_pot_balance,
+        ace_pot_transactions=ace_pot_transactions,
+    )
 
 
 @app.route('/tagsummary/player/<player>', methods=["GET"])

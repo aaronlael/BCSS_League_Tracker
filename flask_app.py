@@ -531,19 +531,24 @@ def day_of_review():
 
 
 def summarize_player_cash(players):
-    ctp1 = sum(int(player.get("CTP1") or 0) for player in players)
-    ctp2 = sum(int(player.get("CTP2") or 0) for player in players)
+    ctp1_contributions = sum(int(player.get("CTP1") or 0) for player in players)
+    ctp2_contributions = sum(int(player.get("CTP2") or 0) for player in players)
     pay_for_play = sum(int(player.get("payout_in") or 0) for player in players)
     ace_pot = sum(int(player.get("ace_pot") or 0) for player in players)
-    ctp_total = ctp1 + ctp2
+    ctp1 = min(ctp1_contributions, 10)
+    ctp2 = min(ctp2_contributions, 10)
+    flex = (
+        max(ctp1_contributions - 10, 0)
+        + max(ctp2_contributions - 10, 0)
+    )
 
     return {
         "ctp1": ctp1,
         "ctp2": ctp2,
         "pay_for_play": pay_for_play,
         "ace_pot": ace_pot,
-        "flex": max(ctp_total - 10, 0),
-        "total": ctp_total + pay_for_play + ace_pot,
+        "flex": flex,
+        "total": ctp1 + ctp2 + flex + pay_for_play + ace_pot,
     }
 
 

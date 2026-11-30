@@ -341,6 +341,44 @@ class PublicTagHistorySecurityTests(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         add_ctp.assert_not_called()
 
+    def test_edit_players_shows_cash_summary_and_ctp_flex_over_ten_dollars(self):
+        client = flask_app.app.test_client()
+        players = (
+            [{'CTP1': 1, 'CTP2': 0, 'payout_in': 2, 'ace_pot': 1}]
+            + [{'CTP1': 1, 'CTP2': 0, 'payout_in': 0, 'ace_pot': 0}] * 5
+            + [{'CTP1': 0, 'CTP2': 1, 'payout_in': 0, 'ace_pot': 0}] * 5
+        )
+
+        with patch.object(flask_app, 'get_players_detailed', return_value=(players, None)):
+            response = client.get(
+                '/editplayers',
+                headers={'Authorization': 'Basic dGVzdC11c2VyOnRlc3QtcGFzc3dvcmQ='},
+            )
+
+        body = response.get_data(as_text=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('Total Players: 11', body)
+        self.assertIn('CTP 1', body)
+        self.assertIn('Flex CTP', body)
+        self.assertIn('Pay for Play', body)
+        self.assertIn('Ace Pot', body)
+        self.assertIn('$6.00', body)
+        self.assertIn('$5.00', body)
+        self.assertIn('$1.00', body)
+        self.assertIn('$2.00', body)
+        self.assertIn('$14.00', body)
+
+    def test_ctp_cash_at_ten_dollars_has_no_flex_allocation(self):
+        players = (
+            [{'CTP1': 1, 'CTP2': 0}] * 5
+            + [{'CTP1': 0, 'CTP2': 1}] * 5
+        )
+
+        summary = flask_app.summarize_player_cash(players)
+
+        self.assertEqual(summary['flex'], 0)
+        self.assertEqual(summary['total'], 10)
+
 
 if __name__ == '__main__':
     unittest.main()

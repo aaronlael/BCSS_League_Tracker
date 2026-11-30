@@ -9,6 +9,41 @@
         </div>
     </div>
 
+    <section class="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 shadow-sm" aria-labelledby="cash-summary-title">
+        <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+            <div>
+                <h4 id="cash-summary-title" class="text-lg font-bold text-slate-900">Cash Summary</h4>
+                <p class="text-xs text-slate-500 mt-1">Flex CTP is the CTP1/CTP2 amount over $10; it is included in the CTP totals and total cash.</p>
+            </div>
+            <div class="text-left sm:text-right">
+                <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Total Cash</p>
+                <p class="text-2xl font-bold text-slate-900">${{ "%.2f"|format(cash_summary.total) }}</p>
+            </div>
+        </div>
+        <dl class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mt-4">
+            <div class="rounded-lg bg-slate-50 p-3">
+                <dt class="text-xs font-medium text-slate-500">CTP 1</dt>
+                <dd class="mt-1 text-lg font-semibold text-slate-900">${{ "%.2f"|format(cash_summary.ctp1) }}</dd>
+            </div>
+            <div class="rounded-lg bg-slate-50 p-3">
+                <dt class="text-xs font-medium text-slate-500">CTP 2</dt>
+                <dd class="mt-1 text-lg font-semibold text-slate-900">${{ "%.2f"|format(cash_summary.ctp2) }}</dd>
+            </div>
+            <div class="rounded-lg bg-slate-50 p-3">
+                <dt class="text-xs font-medium text-slate-500">Flex CTP</dt>
+                <dd class="mt-1 text-lg font-semibold text-slate-900">${{ "%.2f"|format(cash_summary.flex) }}</dd>
+            </div>
+            <div class="rounded-lg bg-slate-50 p-3">
+                <dt class="text-xs font-medium text-slate-500">Pay for Play</dt>
+                <dd class="mt-1 text-lg font-semibold text-slate-900">${{ "%.2f"|format(cash_summary.pay_for_play) }}</dd>
+            </div>
+            <div class="rounded-lg bg-slate-50 p-3">
+                <dt class="text-xs font-medium text-slate-500">Ace Pot</dt>
+                <dd class="mt-1 text-lg font-semibold text-slate-900">${{ "%.2f"|format(cash_summary.ace_pot) }}</dd>
+            </div>
+        </dl>
+    </section>
+
     <!-- Mobile View: Stacked Cards (Visible on screens < 768px) -->
     <div class="block md:hidden space-y-3">
         {% for item in data %}

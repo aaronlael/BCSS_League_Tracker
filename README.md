@@ -10,6 +10,7 @@ A Flask app for tracking the Breaking Chains Sober Sundays disc golf league. It 
 - Review current tags, tag history, round results, CTPs, and handicaps.
 - Suggest known player names during sign-in and fill in their latest recorded tag.
 - Record $10 tag sales by season, with buyer autocomplete, tag numbers, and annual totals.
+- Review the daily cash summary for pay-for-play, CTP, ace-pot, and flex CTP contributions.
 - Keep player and round data in the league's MySQL database.
 - Scrape upcoming UDisc league events and update their scoreboard URLs.
 

@@ -522,7 +522,29 @@ def day_of_review():
     if error:
         return error
     else:
-        return render_template('edit_players.html', data=players)
+        cash_summary = summarize_player_cash(players)
+        return render_template(
+            'edit_players.html',
+            data=players,
+            cash_summary=cash_summary,
+        )
+
+
+def summarize_player_cash(players):
+    ctp1 = sum(int(player.get("CTP1") or 0) for player in players)
+    ctp2 = sum(int(player.get("CTP2") or 0) for player in players)
+    pay_for_play = sum(int(player.get("payout_in") or 0) for player in players)
+    ace_pot = sum(int(player.get("ace_pot") or 0) for player in players)
+    ctp_total = ctp1 + ctp2
+
+    return {
+        "ctp1": ctp1,
+        "ctp2": ctp2,
+        "pay_for_play": pay_for_play,
+        "ace_pot": ace_pot,
+        "flex": max(ctp_total - 10, 0),
+        "total": ctp_total + pay_for_play + ace_pot,
+    }
 
 
 

@@ -1,5 +1,5 @@
 import re
-from urllib.parse import parse_qsl, urlencode, urlsplit
+from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 import requests
@@ -62,16 +62,39 @@ def validate_udisc_event_url(url: str | None) -> str:
 
 def scrape_results_page(url_code: str) -> list:
     event_url = validate_udisc_event_url(url_code)
-    r = requests.get(
-        event_url,
-        timeout=(5, 20),
-        allow_redirects=False,
-    )
-    if 300 <= r.status_code < 400:
-        raise requests.exceptions.HTTPError(
-            'UDisc event URL redirected; redirects are not followed.',
-            response=r,
+    visited_urls = {event_url}
+    redirects_followed = 0
+    while True:
+        r = requests.get(
+            event_url,
+            timeout=(5, 20),
+            allow_redirects=False,
         )
+        if not 300 <= r.status_code < 400:
+            break
+
+        if redirects_followed == 5:
+            raise requests.exceptions.HTTPError(
+                'Too many UDisc event URL redirects.',
+                response=r,
+            )
+        location = r.headers.get('Location')
+        try:
+            redirected_url = validate_udisc_event_url(urljoin(event_url, location))
+        except (InvalidUDiscEventURL, TypeError, ValueError) as exc:
+            raise requests.exceptions.HTTPError(
+                'UDisc event URL redirected to an invalid URL; redirects are not followed.',
+                response=r,
+            ) from exc
+        if redirected_url in visited_urls:
+            raise requests.exceptions.HTTPError(
+                'UDisc event URL redirect loop detected.',
+                response=r,
+            )
+        visited_urls.add(redirected_url)
+        event_url = redirected_url
+        redirects_followed += 1
+
     r.raise_for_status()
     soup = BeautifulSoup(r.content, 'html.parser')
     s = soup.find('div', class_="w-full min-w-0 overflow-x-auto overflow-y-hidden rounded-lg")

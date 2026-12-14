@@ -42,7 +42,7 @@ class UDiscEventURLTests(unittest.TestCase):
                 with self.assertRaises(udisc_scrape.InvalidUDiscEventURL):
                     udisc_scrape.validate_udisc_event_url(url)
 
-    def test_scraper_disables_redirects_and_uses_timeout(self):
+    def test_scraper_disables_automatic_redirects_and_uses_timeout(self):
         response = types.SimpleNamespace(
             status_code=200,
             content=b'<html><div class="w-full min-w-0 overflow-x-auto '
@@ -96,7 +96,10 @@ class UDiscEventURLTests(unittest.TestCase):
         get.assert_not_called()
 
     def test_scraper_rejects_redirect_responses(self):
-        response = types.SimpleNamespace(status_code=302, headers={'Location': 'http://127.0.0.1'})
+        response = types.SimpleNamespace(
+            status_code=302,
+            headers={'Location': 'http://127.0.0.1'},
+        )
         with patch.object(udisc_scrape.requests, 'get', return_value=response) as get:
             with self.assertRaises(udisc_scrape.requests.exceptions.HTTPError):
                 udisc_scrape.scrape_results_page(
@@ -108,6 +111,50 @@ class UDiscEventURLTests(unittest.TestCase):
             timeout=(5, 20),
             allow_redirects=False,
         )
+
+    def test_scraper_follows_event_slug_redirect(self):
+        redirect = types.SimpleNamespace(
+            status_code=301,
+            headers={
+                'Location': (
+                    '/events/breaking-chains-sober-sundays-sober-sundays-XLdnMy/'
+                    'leaderboard?round=1&view=scores'
+                )
+            },
+        )
+        response = types.SimpleNamespace(
+            status_code=200,
+            content=b'<html></html>',
+            raise_for_status=lambda: None,
+        )
+        with (
+            patch.object(
+                udisc_scrape.requests,
+                'get',
+                side_effect=[redirect, response],
+            ) as get,
+            patch.object(udisc_scrape, 'BeautifulSoup') as soup_factory,
+        ):
+            table = soup_factory.return_value.find.return_value.find.return_value
+            table.find_all.return_value = []
+            self.assertEqual(
+                udisc_scrape.scrape_results_page(
+                    'https://udisc.com/events/sober-sundays-XLdnMy/'
+                    'leaderboard?round=1&view=scores'
+                ),
+                [],
+            )
+
+        self.assertEqual(
+            [call.args[0] for call in get.call_args_list],
+            [
+                'https://udisc.com/events/sober-sundays-XLdnMy/leaderboard?round=1&view=scores',
+                'https://udisc.com/events/breaking-chains-sober-sundays-sober-sundays-XLdnMy/leaderboard?round=1&view=scores',
+            ],
+        )
+        for call in get.call_args_list:
+            self.assertEqual(call.kwargs['timeout'], (5, 20))
+            self.assertFalse(call.kwargs['allow_redirects'])
 
 
 if __name__ == '__main__':

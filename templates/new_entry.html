@@ -4,38 +4,50 @@
 <div class="max-w-5xl mx-auto space-y-6">
     <div class="bg-blue-50 border border-blue-200 rounded-xl p-4 text-sm text-blue-800 flex items-start gap-3">
         <i class="bi bi-info-circle text-lg text-blue-600 mt-0.5"></i>
-        <p>Drag the DB id of the correct player from the right onto the corresponding UDisc player's ID field.</p>
+        <p>Choose the database player for each UDisc player. On desktop, you can also drag a candidate onto a match field.</p>
     </div>
 
     <form method="POST" action="{{ url_for('scraped_score_entry') }}" class="space-y-6">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-            <div class="overflow-x-auto">
-                <table class="w-full text-left text-sm text-slate-600">
+            <div class="match-table-wrapper">
+                <table class="match-table w-full text-left text-sm text-slate-600">
                     <thead class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider">
                         <tr>
                             <th scope="col" class="px-6 py-3.5 text-center w-16">Place</th>
-                            <th scope="col" class="px-6 py-3.5">Udisc Player</th>
-                            <th scope="col" class="px-6 py-3.5 w-32">id</th>
-                            <th scope="col" class="px-6 py-3.5">DB Player</th>
+                            <th scope="col" class="px-6 py-3.5">UDisc Player</th>
+                            <th scope="col" class="px-6 py-3.5">Match</th>
+                            <th scope="col" class="px-6 py-3.5">Database Candidate</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
                         {% for i in range(data['participants']|length) %}
                         <tr class="hover:bg-slate-50/50">
-                            <td class="px-6 py-4 text-center font-bold text-slate-700">
+                            <td class="match-place px-6 py-4 text-center font-bold text-slate-700">
+                                <span class="mobile-cell-label">Place</span>
                                 {{ data['scraped_data'][i].place }}
                             </td>
-                            <td class="px-6 py-4 font-medium text-slate-900">
-                                {{ data['scraped_data'][i].name }}
+                            <td class="match-player px-6 py-4 font-medium text-slate-900">
+                                <span class="mobile-cell-label">UDisc Player</span>
+                                <span class="udisc-player-name">{{ data['scraped_data'][i].name }}</span>
                             </td>
-                            <td class="px-6 py-3">
-                                <input type="number" name="value_{{ i }}" required
-                                    class="drop-target w-24 px-2.5 py-1.5 text-center text-sm font-mono border border-slate-300 rounded-md shadow-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition">
+                            <td class="match-assignment px-6 py-3">
+                                <span class="mobile-cell-label">Match to database player</span>
+                                <select id="value_{{ i }}" name="value_{{ i }}" required
+                                    aria-label="Database player for {{ data['scraped_data'][i].name }}"
+                                    class="drop-target w-full min-w-0 px-2.5 py-2 text-sm border border-slate-300 rounded-md shadow-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition">
+                                    <option value="">Choose a player</option>
+                                    {% for participant in data['participants'] %}
+                                    <option value="{{ participant.id }}">{{ participant.name }} ({{ participant.id }})</option>
+                                    {% endfor %}
+                                </select>
                             </td>
-                            <td class="px-6 py-3">
+                            <td class="match-candidate px-6 py-3">
+                                <span class="mobile-cell-label">Suggested database player</span>
                                 <span class="draggable-item inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 text-xs font-medium cursor-grab hover:bg-slate-100 hover:border-slate-300 transition"
-                                    draggable="true" data-db-id="{{ data['participants'][i].id }}">
+                                    draggable="true"
+                                    data-db-id="{{ data['participants'][i].id }}"
+                                    data-db-name="{{ data['participants'][i].name }}">
                                     <i class="bi bi-grip-vertical text-slate-400"></i>
                                     {{ data['participants'][i].name }} ({{ data['participants'][i].id }})
                                 </span>
@@ -48,7 +60,7 @@
         </div>
 
         <div class="flex justify-end">
-            <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2.5 px-6 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition text-sm">
+            <button type="submit" class="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2.5 px-6 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition text-sm">
                 Update Values
             </button>
             <input type="hidden" name="scraped_data" value="{{ data['scraped_data'] }}">
@@ -57,6 +69,9 @@
 </div>
 
 <style>
+    .mobile-cell-label {
+        display: none;
+    }
     .drop-active {
         background-color: #e0e7ff !important;
         border-color: #6366f1 !important;
@@ -67,42 +82,92 @@
         cursor: not-allowed !important;
         background-color: #f1f5f9 !important;
     }
+    @media (max-width: 639px) {
+        .match-table-wrapper {
+            overflow: visible;
+        }
+        .match-table,
+        .match-table tbody {
+            display: block;
+            width: 100%;
+        }
+        .match-table thead {
+            display: none;
+        }
+        .match-table tbody {
+            display: grid;
+            gap: 0.75rem;
+        }
+        .match-table tr {
+            display: grid;
+            grid-template-columns: 3rem minmax(0, 1fr);
+            gap: 0.75rem;
+            padding: 0.875rem;
+            border: 1px solid #e2e8f0;
+            border-radius: 0.75rem;
+            background: #ffffff;
+        }
+        .match-table td {
+            display: block;
+            min-width: 0;
+            padding: 0 !important;
+        }
+        .match-place {
+            grid-column: 1;
+            grid-row: 1;
+            text-align: left !important;
+        }
+        .match-player {
+            grid-column: 2;
+            grid-row: 1;
+            overflow-wrap: anywhere;
+        }
+        .match-assignment,
+        .match-candidate {
+            grid-column: 1 / -1;
+        }
+        .mobile-cell-label {
+            display: block;
+            margin-bottom: 0.375rem;
+            color: #64748b;
+            font-size: 0.6875rem;
+            font-weight: 600;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+        }
+        .drop-target {
+            min-height: 2.75rem;
+            font-size: 16px;
+        }
+        .draggable-item {
+            white-space: normal;
+        }
+    }
 </style>
 
 <script>
     const draggables = document.querySelectorAll('.draggable-item');
     const dropTargets = document.querySelectorAll('.drop-target');
-    const idToDraggableMap = new Map();
-
-    draggables.forEach(draggable => {
-        idToDraggableMap.set(draggable.dataset.dbId, draggable);
-    });
-
     function autoMatchPlayers() {
-        const rows = document.querySelectorAll('tbody tr');
+        const rows = document.querySelectorAll('.match-table tbody tr');
         rows.forEach(row => {
-            const udiscPlayerName = row.cells[1].textContent.trim();
-            const dbPlayerCellContent = row.cells[3].textContent.trim();
-            const dbPlayerNameMatch = dbPlayerCellContent.match(/^([^(]+)/);
-            const dbPlayerName = dbPlayerNameMatch ? dbPlayerNameMatch[1].trim() : '';
-            const dbIdMatch = dbPlayerCellContent.match(/\((\d+)\)/);
-            const dbId = dbIdMatch ? dbIdMatch[1] : null;
-            const inputField = row.querySelector('.drop-target');
+            const udiscPlayerName = row.querySelector('.udisc-player-name').textContent.trim();
+            const dbPlayerItem = row.querySelector('.draggable-item');
+            const dropTarget = row.querySelector('.drop-target');
+            const dbId = dbPlayerItem.dataset.dbId;
+            const alreadyAssigned = Array.from(dropTargets).some(
+                target => target !== dropTarget && target.value === dbId
+            );
 
-            if (udiscPlayerName === dbPlayerName && dbId && inputField) {
-                inputField.value = dbId;
-                const dbPlayerItem = row.cells[3].querySelector('.draggable-item');
-                if (dbPlayerItem) {
-                    dbPlayerItem.style.opacity = '0.4';
-                    dbPlayerItem.draggable = false;
-                    dbPlayerItem.style.cursor = 'default';
-                    dbPlayerItem.classList.add('used-item');
-                }
-                inputField.draggable = true;
-                inputField.style.cursor = 'grab';
-                inputField.classList.add('bg-emerald-50', 'border-emerald-300');
+            if (
+                udiscPlayerName === dbPlayerItem.dataset.dbName &&
+                dbId &&
+                !alreadyAssigned
+            ) {
+                dropTarget.value = dbId;
             }
         });
+        syncPlayerAssignments();
     }
 
     document.addEventListener('DOMContentLoaded', autoMatchPlayers);
@@ -113,19 +178,19 @@
     });
 
     dropTargets.forEach(dropTarget => {
+        dropTarget.addEventListener('change', syncPlayerAssignments);
         dropTarget.addEventListener('dragover', dragOver);
         dropTarget.addEventListener('drop', drop);
         dropTarget.addEventListener('dragenter', dragEnter);
         dropTarget.addEventListener('dragleave', dragLeave);
-        dropTarget.addEventListener('dragstart', dragStartFromInput);
-        dropTarget.addEventListener('dragend', dragEndFromInput);
     });
 
     let draggedItem = null;
 
     function dragStart(event) {
-        if (event.target.draggable) {
-            draggedItem = event.target;
+        const source = event.currentTarget;
+        if (source.draggable) {
+            draggedItem = source;
             event.dataTransfer.setData('text/plain', draggedItem.dataset.dbId);
             event.dataTransfer.effectAllowed = 'copy';
         } else {
@@ -134,42 +199,36 @@
     }
 
     function dragEnd(event) {
-        if (event.dataTransfer.dropEffect !== 'none' && event.target.draggable) {
-            event.target.style.opacity = '0.4';
-            event.target.draggable = false;
-            event.target.style.cursor = 'default';
-            event.target.classList.add('used-item');
-        }
         draggedItem = null;
+        syncPlayerAssignments();
     }
 
-    function dragStartFromInput(event) {
-        if (event.target.draggable && event.target.value) {
-            event.dataTransfer.setData('text/plain', event.target.value);
-            draggedItem = event.target;
-            event.dataTransfer.effectAllowed = 'move';
-        } else {
-            event.preventDefault();
-        }
-    }
+    function syncPlayerAssignments() {
+        const assignedIds = new Set(
+            Array.from(dropTargets)
+                .map(target => target.value)
+                .filter(Boolean)
+        );
 
-    function dragEndFromInput(event) {
-        if (event.dataTransfer.dropEffect === 'none') {
-            const dbId = event.target.value;
-            event.target.value = '';
-            event.target.draggable = false;
-            event.target.style.cursor = 'default';
-            event.target.classList.remove('bg-emerald-50', 'border-emerald-300');
+        dropTargets.forEach(dropTarget => {
+            Array.from(dropTarget.options).forEach(option => {
+                option.disabled = Boolean(
+                    option.value &&
+                    assignedIds.has(option.value) &&
+                    option.value !== dropTarget.value
+                );
+            });
+            dropTarget.classList.toggle('bg-emerald-50', Boolean(dropTarget.value));
+            dropTarget.classList.toggle('border-emerald-300', Boolean(dropTarget.value));
+        });
 
-            const originalDraggable = idToDraggableMap.get(dbId);
-            if (originalDraggable) {
-                originalDraggable.draggable = true;
-                originalDraggable.style.opacity = '1';
-                originalDraggable.style.cursor = 'grab';
-                originalDraggable.classList.remove('used-item');
-            }
-        }
-        draggedItem = null;
+        draggables.forEach(draggable => {
+            const used = assignedIds.has(draggable.dataset.dbId);
+            draggable.draggable = !used;
+            draggable.style.opacity = used ? '0.4' : '1';
+            draggable.style.cursor = used ? 'default' : 'grab';
+            draggable.classList.toggle('used-item', used);
+        });
     }
 
     function dragOver(event) {
@@ -178,29 +237,28 @@
     }
 
     function dragEnter(event) {
-        if (event.target.classList.contains('drop-target') && event.target.value === "") {
-            event.target.classList.add('drop-active');
+        const dropTarget = event.currentTarget;
+        if (dropTarget.value === "") {
+            dropTarget.classList.add('drop-active');
         }
     }
 
     function dragLeave(event) {
-        if (event.target.classList.contains('drop-target')) {
-            event.target.classList.remove('drop-active');
-        }
+        event.currentTarget.classList.remove('drop-active');
     }
 
     function drop(event) {
         event.preventDefault();
-        if (event.target.value === "") {
-            const dbId = event.dataTransfer.getData('text/plain');
-            event.target.value = dbId;
-            event.target.classList.remove('drop-active');
-            event.target.classList.add('bg-emerald-50', 'border-emerald-300');
-            event.target.draggable = true;
-            event.target.style.cursor = 'grab';
-        } else {
-            event.target.classList.remove('drop-active');
+        const dropTarget = event.currentTarget;
+        const dbId = event.dataTransfer.getData('text/plain');
+        const availableOption = Array.from(dropTarget.options).some(
+            option => option.value === dbId && !option.disabled
+        );
+        if (dropTarget.value === "" && availableOption) {
+            dropTarget.value = dbId;
         }
+        dropTarget.classList.remove('drop-active');
+        syncPlayerAssignments();
     }
 </script>
 {% endblock %}

@@ -66,22 +66,22 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex justify-between h-16">
                 <div class="flex items-center space-x-8">
-                    <a href="/" class="flex items-center gap-2 text-slate-900 font-bold text-lg tracking-tight">
+                    <a href="{{ url_for('inputUser') }}" class="flex items-center gap-2 text-slate-900 font-bold text-lg tracking-tight">
                         <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-black">B</div>
                         <span>BCSS Tracker</span>
                     </a>
 
                     <!-- Desktop Nav Links -->
                     <nav class="hidden lg:flex space-x-1">
-                        <a href="/" class="px-3 py-2 rounded-md text-sm font-medium text-slate-900 bg-slate-100"><i class="bi bi-house mr-1"></i> Home</a>
-                        <a href="/newscoreentry" class="px-3 py-2 rounded-md text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition">Auto Score</a>
-                        <a href="/scoreentry" class="px-3 py-2 rounded-md text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition">Backup Score</a>
-                        <a href="/editplayers" class="px-3 py-2 rounded-md text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition">Delete Player</a>
-                        <a href="/wrapup" class="px-3 py-2 rounded-md text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition">Review</a>
-                        <a href="/ctpwrap" class="px-3 py-2 rounded-md text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition">CTP</a>
-                        <a href="/tagsummary" class="px-3 py-2 rounded-md text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition">Current Tags</a>
-                        <a href="/tagsales" class="px-3 py-2 rounded-md text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition">Tag Sales</a>
-                        <a href="/handicaps/today" class="px-3 py-2 rounded-md text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition">CTP Handicaps</a>
+                        <a href="{{ url_for('inputUser') }}" class="px-3 py-2 rounded-md text-sm font-medium text-slate-900 bg-slate-100"><i class="bi bi-house mr-1"></i> Home</a>
+                        <a href="{{ url_for('new_score_entry') }}" class="px-3 py-2 rounded-md text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition">Auto Score</a>
+                        <a href="{{ url_for('place_entry') }}" class="px-3 py-2 rounded-md text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition">Backup Score</a>
+                        <a href="{{ url_for('day_of_review') }}" class="px-3 py-2 rounded-md text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition">Delete Player</a>
+                        <a href="{{ url_for('wrap_up_view') }}" class="px-3 py-2 rounded-md text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition">Review</a>
+                        <a href="{{ url_for('ctp_wrap_up') }}" class="px-3 py-2 rounded-md text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition">CTP</a>
+                        <a href="{{ url_for('tag_summary') }}" class="px-3 py-2 rounded-md text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition">Current Tags</a>
+                        <a href="{{ url_for('tag_sales') }}" class="px-3 py-2 rounded-md text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition">Tag Sales</a>
+                        <a href="{{ url_for('display_handicaps') }}" class="px-3 py-2 rounded-md text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition">CTP Handicaps</a>
                     </nav>
                 </div>
 
@@ -97,15 +97,15 @@
         <!-- Mobile Nav Menu -->
         <div class="hidden lg:hidden border-t border-slate-200 bg-white" id="mobileMenu">
             <div class="px-2 pt-2 pb-3 space-y-1">
-                <a href="/" class="block px-3 py-2 rounded-md text-base font-medium text-slate-900 bg-slate-100">Home</a>
-                <a href="/newscoreentry" class="block px-3 py-2 rounded-md text-base font-medium text-slate-600 hover:bg-slate-50">Auto Score</a>
-                <a href="/scoreentry" class="block px-3 py-2 rounded-md text-base font-medium text-slate-600 hover:bg-slate-50">Backup Score</a>
-                <a href="/editplayers" class="block px-3 py-2 rounded-md text-base font-medium text-slate-600 hover:bg-slate-50">Delete Player</a>
-                <a href="/wrapup" class="block px-3 py-2 rounded-md text-base font-medium text-slate-600 hover:bg-slate-50">Review</a>
-                <a href="/ctpwrap" class="block px-3 py-2 rounded-md text-base font-medium text-slate-600 hover:bg-slate-50">CTP</a>
-                <a href="/tagsummary" class="block px-3 py-2 rounded-md text-base font-medium text-slate-600 hover:bg-slate-50">Current Tags</a>
-                <a href="/tagsales" class="block px-3 py-2 rounded-md text-base font-medium text-slate-600 hover:bg-slate-50">Tag Sales</a>
-                <a href="/handicaps/today" class="block px-3 py-2 rounded-md text-base font-medium text-slate-600 hover:bg-slate-50">CTP Handicaps</a>
+                <a href="{{ url_for('inputUser') }}" class="block px-3 py-2 rounded-md text-base font-medium text-slate-900 bg-slate-100">Home</a>
+                <a href="{{ url_for('new_score_entry') }}" class="block px-3 py-2 rounded-md text-base font-medium text-slate-600 hover:bg-slate-50">Auto Score</a>
+                <a href="{{ url_for('place_entry') }}" class="block px-3 py-2 rounded-md text-base font-medium text-slate-600 hover:bg-slate-50">Backup Score</a>
+                <a href="{{ url_for('day_of_review') }}" class="block px-3 py-2 rounded-md text-base font-medium text-slate-600 hover:bg-slate-50">Delete Player</a>
+                <a href="{{ url_for('wrap_up_view') }}" class="block px-3 py-2 rounded-md text-base font-medium text-slate-600 hover:bg-slate-50">Review</a>
+                <a href="{{ url_for('ctp_wrap_up') }}" class="block px-3 py-2 rounded-md text-base font-medium text-slate-600 hover:bg-slate-50">CTP</a>
+                <a href="{{ url_for('tag_summary') }}" class="block px-3 py-2 rounded-md text-base font-medium text-slate-600 hover:bg-slate-50">Current Tags</a>
+                <a href="{{ url_for('tag_sales') }}" class="block px-3 py-2 rounded-md text-base font-medium text-slate-600 hover:bg-slate-50">Tag Sales</a>
+                <a href="{{ url_for('display_handicaps') }}" class="block px-3 py-2 rounded-md text-base font-medium text-slate-600 hover:bg-slate-50">CTP Handicaps</a>
             </div>
         </div>
     </header>

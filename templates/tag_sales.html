@@ -182,9 +182,10 @@
 
 <script>
     $(function() {
+        const autocompleteUrl = {{ url_for('autocomplete')|tojson }};
         ["#buyer_name", "#ace_pot_donor", "#ace_pot_cash_out_player"].forEach(function(selector) {
             $(selector).autocomplete({
-                source: "/individuals/autocomplete",
+                source: autocompleteUrl,
                 minLength: 2,
                 delay: 300
             });

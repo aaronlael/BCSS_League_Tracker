@@ -103,6 +103,8 @@
 
     // Autocomplete Logic
     $(function() {
+        const recentTagLookupUrl = {{ url_for('player_most_recent_tag')|tojson }};
+        const autocompleteUrl = {{ url_for('autocomplete')|tojson }};
         const nameInput = document.getElementById('name');
         const tagInput = document.getElementById('tagNumber');
         let autoPopulatedTag = null;
@@ -115,7 +117,7 @@
             const requestId = ++lookupRequest;
             try {
                 const response = await fetch(
-                    `/individuals/tag?name=${encodeURIComponent(name)}`
+                    `${recentTagLookupUrl}?name=${encodeURIComponent(name)}`
                 );
                 if (!response.ok) {
                     throw new Error(`Tag lookup failed (${response.status}).`);
@@ -159,7 +161,7 @@
         });
 
         $("#name").autocomplete({
-            source: "/individuals/autocomplete",
+            source: autocompleteUrl,
             minLength: 2,
             delay: 300,
             select: function(event, ui) {

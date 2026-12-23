@@ -104,7 +104,7 @@ The ace pot carries forward between years. Each successful sign-in with Ace Pot 
 
 ## Deploying on PythonAnywhere
 
-This app shares the existing PythonAnywhere deployment with the Putting League app. BCSS stays at `/` and Putting League stays at `/puttingleague`. Keep the existing web app, WSGI configuration, routes, and static-file mappings intact.
+This app shares the existing PythonAnywhere deployment with the Putting League app. Putting League is served at `/`, BCSS at `/bcss`, and Medication Tracker at `/medication`. Keep the existing web app and update its WSGI routes and static-file mappings accordingly.
 
 1. Back up the current code and WSGI configuration.
 2. Pull this repository into the existing BCSS app directory.
@@ -115,8 +115,8 @@ This app shares the existing PythonAnywhere deployment with the Putting League a
    ```
 
 4. Keep the BCSS `.env` alongside `flask_app.py`, with the keys listed in `.env.example`. The existing WSGI configuration must load those values before importing the app.
-5. Preserve the existing PythonAnywhere URL routes and static-file mappings, then reload the web app.
-6. Confirm the league app and the Putting League app still load at their existing routes. Review the PythonAnywhere error log if the reload fails.
+5. Map `/static/` to Putting League's `static/`, `/bcss/static/` to BCSS's `static/`, and `/medication/static/` to Putting League's `static/`, then reload the web app.
+6. Confirm Putting League, BCSS, and Medication Tracker load at `/`, `/bcss`, and `/medication`, respectively. Review the PythonAnywhere error log if the reload fails.
 
 ### Scheduled UDisc scraper
 

@@ -3,6 +3,11 @@ import unittest
 from unittest.mock import patch
 
 import udisc_scrape
+from tests.udisc_scoreboard_fixture import (
+    SCRAPED_RESULTS,
+    SCOREBOARD_URL,
+    scoreboard_html,
+)
 
 
 class UDiscEventURLTests(unittest.TestCase):
@@ -11,6 +16,14 @@ class UDiscEventURLTests(unittest.TestCase):
             'https://udisc.com/events/'
             'breaking-chains-sober-sundays-sober-sundays-kbed6w/'
             'leaderboard?round=1&view=scores'
+        )
+        self.assertEqual(udisc_scrape.validate_udisc_event_url(url), url)
+
+    def test_accepts_scoreboard_url_without_round_query(self):
+        url = (
+            'https://udisc.com/events/'
+            'breaking-chains-sober-sundays-sober-sundays-travel-round-at-roots-scdbnL/'
+            'leaderboard?view=scores'
         )
         self.assertEqual(udisc_scrape.validate_udisc_event_url(url), url)
 
@@ -32,6 +45,7 @@ class UDiscEventURLTests(unittest.TestCase):
             'https://udisc.com/events/Event123/extra',
             'https://udisc.com/events/Event123/leaderboard?round=1&view=players',
             'https://udisc.com/events/Event123/leaderboard?round=1&admin=true',
+            'https://udisc.com/events/Event123/leaderboard?view=scores&view=scores',
             'https://udisc.com/events/',
             'https://udisc.com.evil/events/Event123',
             'https://udisc.com/events/Event123#fragment',
@@ -67,11 +81,7 @@ class UDiscEventURLTests(unittest.TestCase):
         )
 
     def test_scraper_preserves_scoreboard_path_and_query(self):
-        url = (
-            'https://udisc.com/events/'
-            'breaking-chains-sober-sundays-sober-sundays-kbed6w/'
-            'leaderboard?round=1&view=scores'
-        )
+        url = SCOREBOARD_URL
         response = types.SimpleNamespace(
             status_code=200,
             content=b'<html></html>',
@@ -86,6 +96,26 @@ class UDiscEventURLTests(unittest.TestCase):
             self.assertEqual(udisc_scrape.scrape_results_page(url), [])
 
         get.assert_called_once_with(url, timeout=(5, 20), allow_redirects=False)
+
+    def test_scraper_parses_mocked_bcss_scoreboard(self):
+        response = types.SimpleNamespace(
+            status_code=200,
+            content=scoreboard_html(),
+            raise_for_status=lambda: None,
+        )
+        with patch.object(
+            udisc_scrape.requests,
+            'get',
+            return_value=response,
+        ) as get:
+            results = udisc_scrape.scrape_results_page(SCOREBOARD_URL)
+
+        self.assertEqual(results, SCRAPED_RESULTS)
+        get.assert_called_once_with(
+            SCOREBOARD_URL,
+            timeout=(5, 20),
+            allow_redirects=False,
+        )
 
     def test_invalid_url_is_rejected_before_request(self):
         with patch.object(udisc_scrape.requests, 'get') as get:

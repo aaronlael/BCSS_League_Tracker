@@ -69,7 +69,7 @@ Run the unit tests with the standard library:
 python -m unittest discover -s tests -v
 ```
 
-The tests cover payout totals and ties, tag-holder selection, autocomplete/tag lookup queries, tag and ace-pot access/validation, and CSRF rejection. Database calls are stubbed; running the tests does not require the league database.
+The round workflow test uses a mocked UDisc scoreboard and an isolated in-memory SQLite database; other database calls are stubbed, so a live league database is not required.
 
 ### League utility tables
 

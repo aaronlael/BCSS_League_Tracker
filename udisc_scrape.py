@@ -23,16 +23,17 @@ def validate_udisc_event_url(url: str | None) -> str:
     path_parts = parsed.path.strip('/').split('/')
     has_leaderboard_path = len(path_parts) == 3 and path_parts[2] == 'leaderboard'
     has_event_path = len(path_parts) == 2
+    query_values = dict(query_items)
     valid_leaderboard_query = (
         not query_items
         or (
-            len(query_items) == 2
-            and {key for key, _ in query_items} == {'round', 'view'}
-            and re.fullmatch(
-                r'[0-9]+',
-                next(value for key, value in query_items if key == 'round'),
+            len(query_values) == len(query_items)
+            and set(query_values) in ({'view'}, {'round', 'view'})
+            and query_values.get('view') == 'scores'
+            and (
+                'round' not in query_values
+                or re.fullmatch(r'[0-9]+', query_values['round'])
             )
-            and next(value for key, value in query_items if key == 'view') == 'scores'
         )
     )
     if (

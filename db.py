@@ -241,6 +241,76 @@ def update_tag_out(date_str):
             mydb.close()
 
 
+def assign_high_tag_after_player_leaves(date_str, player_id):
+    mydb, error_message = connect_to_mysql()
+    if error_message:
+        return False, error_message
+
+    try:
+        date_object = dt.datetime.strptime(date_str, "%Y-%m-%d").date()
+    except ValueError:
+        return False, "Invalid date format. Please use YYYY-MM-DD."
+
+    mycursor = None
+    try:
+        mycursor = mydb.cursor()
+        mycursor.execute(
+            """
+            SELECT tag_out
+            FROM BCSS_Players
+            WHERE date = %s AND id = %s
+            """,
+            (date_object, player_id),
+        )
+        target = mycursor.fetchone()
+        if not target or target[0] is None:
+            return False, "Only a player with an assigned tag can be marked as leaving early."
+
+        old_tag = target[0]
+        mycursor.execute(
+            """
+            SELECT MAX(tag_in)
+            FROM BCSS_Players
+            WHERE date = %s AND tag_in IS NOT NULL
+            """,
+            (date_object,),
+        )
+        highest_tag = mycursor.fetchone()[0]
+        if highest_tag is None:
+            return False, "No assigned tags were found for this round."
+
+        mycursor.execute(
+            """
+            UPDATE BCSS_Players
+            SET tag_out = tag_out - 1
+            WHERE date = %s
+              AND id <> %s
+              AND tag_out IS NOT NULL
+              AND tag_out > %s
+              AND tag_out <= %s
+            """,
+            (date_object, player_id, old_tag, highest_tag),
+        )
+        mycursor.execute(
+            """
+            UPDATE BCSS_Players
+            SET tag_out = %s
+            WHERE date = %s AND id = %s
+            """,
+            (highest_tag, date_object, player_id),
+        )
+        mydb.commit()
+        return True, None
+    except mysql.connector.Error as err:
+        mydb.rollback()
+        return False, str(err)
+    finally:
+        if mycursor:
+            mycursor.close()
+        if mydb and mydb.is_connected():
+            mydb.close()
+
+
 def get_players_to_pay(current_date):
     mydb, error_message = connect_to_mysql()
     if error_message:
@@ -312,7 +382,7 @@ def wrap_up(current_date):
             return None, "Invalid date format. Please use YYYY-MM-DD."
 
         sql = """
-            SELECT name, tag_out, place, payout_dollars
+            SELECT id, name, tag_out, place, payout_dollars
             FROM BCSS_Players
             WHERE date = %s
             ORDER BY place ASC

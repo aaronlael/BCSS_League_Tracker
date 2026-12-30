@@ -31,6 +31,7 @@ for function_name in (
     'get_player_stats_by_tag',
     'get_scoreboard_url',
     'get_todays_player_handicaps',
+    'assign_high_tag_after_player_leaves',
     'get_tag_sale_years',
     'get_tag_sales',
     'add_tag_sale',

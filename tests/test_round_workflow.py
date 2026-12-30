@@ -203,6 +203,57 @@ class RoundWorkflowTests(unittest.TestCase):
         connection.row_factory = sqlite3.Row
         return SQLiteConnection(connection), None
 
+    def test_player_leaving_early_receives_high_tag_and_later_holders_shift_down(self):
+        self.database.executemany("""
+            INSERT INTO BCSS_Players (
+                date, name, tag_in, tag_out, payout_in, CTP1, CTP2,
+                ace_pot, place, payout_dollars
+            ) VALUES (?, ?, ?, ?, 0, 0, 0, 0, ?, NULL)
+        """, [
+            (ROUND_DATE.isoformat(), 'Top Tag', 10, 1, 1),
+            (ROUND_DATE.isoformat(), 'Next Tag', 11, 2, 2),
+            (ROUND_DATE.isoformat(), 'Third Tag', 12, 3, 3),
+            (ROUND_DATE.isoformat(), 'No Tag', None, None, 4),
+        ])
+        self.database.commit()
+
+        csrf_token = re.search(
+            r'name="csrf_token" value="([^"]+)"',
+            self.client.get('/', headers=AUTH_HEADER).get_data(as_text=True),
+        ).group(1)
+        departing_player_id = self.database.execute(
+            'SELECT id FROM BCSS_Players WHERE name = ?',
+            ('Next Tag',),
+        ).fetchone()['id']
+
+        response = self.client.post(
+            '/wrapup/high-tag-left-early',
+            data={
+                'csrf_token': csrf_token,
+                'player_id': str(departing_player_id),
+            },
+            headers=AUTH_HEADER,
+            follow_redirects=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(
+            'later holders shifted down',
+            response.get_data(as_text=True),
+        )
+        rows = {
+            row['name']: row['tag_out']
+            for row in self.database.execute(
+                'SELECT name, tag_out FROM BCSS_Players ORDER BY place'
+            ).fetchall()
+        }
+        self.assertEqual(rows, {
+            'Top Tag': 1,
+            'Next Tag': 12,
+            'Third Tag': 2,
+            'No Tag': None,
+        })
+
     def test_sign_in_scraped_scores_payout_tags_and_review(self):
         response = self.client.get('/', headers=AUTH_HEADER)
         self.assertEqual(response.status_code, 200)

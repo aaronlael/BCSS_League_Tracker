@@ -29,6 +29,7 @@ from db import (
     get_tag_sales,
     get_todays_player_handicaps,
     return_users_from_individuals,
+    assign_high_tag_after_player_leaves,
     update_player_place,
     update_tag_out,
     wrap_up,
@@ -318,6 +319,31 @@ def wrap_up_view():
             return err
         else:
             return "maybe trying checking in some players first?"
+
+
+@app.route('/wrapup/high-tag-left-early', methods=["POST"])
+@requires_auth
+def high_tag_left_early():
+    global TEST, TEST_DAY_OFFSET
+    dt_val = dt.datetime.now(MOUNTAIN_TZ).strftime("%Y-%m-%d")
+    if TEST:
+        dt_val = (
+            dt.datetime.now(MOUNTAIN_TZ)
+            - dt.timedelta(days=TEST_DAY_OFFSET)
+        ).strftime("%Y-%m-%d")
+    player_id = request.form.get("player_id")
+    try:
+        player_id = int(player_id)
+    except (TypeError, ValueError):
+        flash("Select a valid player.", "error")
+        return redirect(url_for("wrap_up_view"))
+
+    updated, error = assign_high_tag_after_player_leaves(dt_val, player_id)
+    if not updated:
+        flash(error or "Could not update tags.", "error")
+    else:
+        flash("Player marked as leaving early. They received the high tag and later holders shifted down.")
+    return redirect(url_for("wrap_up_view"))
 
 
 @app.route('/ctp/<ctp>', methods=["GET", "POST"])

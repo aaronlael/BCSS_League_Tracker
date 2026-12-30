@@ -35,9 +35,20 @@
                     <!-- Tag Out -->
                     <td class="py-3 px-1 sm:px-4 text-center">
                         {% if item.tag_out %}
-                            <span class="inline-flex items-center px-1.5 sm:px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                #{{ item.tag_out }}
-                            </span>
+                            <div class="flex items-center justify-center gap-1.5">
+                                <span class="inline-flex items-center px-1.5 sm:px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                    #{{ item.tag_out }}
+                                </span>
+                                {% if item.tag_out %}
+                                <form method="post" action="{{ url_for('high_tag_left_early') }}">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <input type="hidden" name="player_id" value="{{ item.id }}">
+                                    <button type="submit" class="text-[10px] font-semibold text-amber-700 underline underline-offset-2" onclick="return confirm('Give this player the high tag and shift later tag holders down one?')">
+                                        High tag
+                                    </button>
+                                </form>
+                                {% endif %}
+                            </div>
                         {% else %}
                             <span class="text-slate-300 font-normal">—</span>
                         {% endif %}

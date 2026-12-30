@@ -11,6 +11,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import udisc_scrape
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
 from tests.udisc_scoreboard_fixture import (
     SCRAPED_RESULTS,
     SCOREBOARD_URL,
@@ -188,11 +190,12 @@ class RoundWorkflowTests(unittest.TestCase):
                 raise_for_status=lambda: None,
             ),
         ))
-        self.patch_stack.enter_context(patch.object(
-            _db,
-            'connect_to_mysql',
-            side_effect=self.connect_to_test_database,
-        ))
+        test_engine = create_engine(
+            'sqlite://',
+            creator=lambda: self.database,
+        )
+        _db.engine = test_engine
+        _db.SessionLocal.configure(bind=test_engine)
 
     def tearDown(self):
         self.patch_stack.close()

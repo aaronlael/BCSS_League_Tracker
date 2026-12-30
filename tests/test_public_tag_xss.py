@@ -34,10 +34,27 @@ for function_name in (
     'get_tag_sale_years',
     'get_tag_sales',
     'add_tag_sale',
+    'get_sticker_summary',
+    'add_sticker_sale',
+    'add_sticker_reimbursement',
     'get_ace_pot_summary',
     'add_ace_pot_transaction',
 ):
     setattr(db_stub, function_name, lambda *args, **kwargs: None)
+
+db_stub.get_sticker_summary = lambda: (
+    [],
+    [],
+    {
+        'gross_sales': Decimal('0'),
+        'recovery_collected': Decimal('0'),
+        'net_proceeds': Decimal('0'),
+        'reimbursed': Decimal('0'),
+        'still_owed': Decimal('92'),
+        'available_for_reimbursement': Decimal('0'),
+    },
+    None,
+)
 
 disc_choice_stub = types.ModuleType('disc_choice')
 disc_choice_stub.punishment = lambda: None
@@ -156,6 +173,23 @@ class PublicTagHistorySecurityTests(unittest.TestCase):
                     None,
                 ),
             ),
+            patch.object(
+                flask_app,
+                'get_sticker_summary',
+                return_value=(
+                    [],
+                    [],
+                    {
+                        'gross_sales': Decimal('0'),
+                        'recovery_collected': Decimal('0'),
+                        'net_proceeds': Decimal('0'),
+                        'reimbursed': Decimal('0'),
+                        'still_owed': Decimal('92'),
+                        'available_for_reimbursement': Decimal('0'),
+                    },
+                    None,
+                ),
+            ),
         ):
             response = client.get(
                 '/tagsales',
@@ -219,6 +253,66 @@ class PublicTagHistorySecurityTests(unittest.TestCase):
             dt.date(2027, 1, 2),
             'League Player',
             12,
+        )
+
+    def test_sticker_sale_and_reimbursement_are_recorded_separately(self):
+        client = flask_app.app.test_client()
+        with client.session_transaction() as session:
+            session['csrf_token'] = 'test-token'
+
+        with (
+            patch.object(flask_app, 'get_tag_sale_years', return_value=([2027], None)),
+            patch.object(
+                flask_app,
+                'add_sticker_sale',
+                return_value=(True, None),
+            ) as add_sticker_sale,
+            patch.object(
+                flask_app,
+                'add_sticker_reimbursement',
+                return_value=(True, None),
+            ) as add_sticker_reimbursement,
+        ):
+            sale_response = client.post(
+                '/tagsales',
+                data={
+                    'csrf_token': 'test-token',
+                    'year': '2027',
+                    'action': 'sticker_sale',
+                    'sticker_sale_date': '2027-01-02',
+                    'sticker_buyer_name': 'League Player',
+                    'sticker_quantity': '3',
+                    'sticker_gross_amount': '8.00',
+                },
+                headers={'Authorization': 'Basic dGVzdC11c2VyOnRlc3QtcGFzc3dvcmQ='},
+            )
+            reimbursement_response = client.post(
+                '/tagsales',
+                data={
+                    'csrf_token': 'test-token',
+                    'year': '2027',
+                    'action': 'sticker_reimbursement',
+                    'sticker_reimbursement_date': '2027-01-03',
+                    'sticker_reimbursement_amount': '20.00',
+                    'sticker_paid_to': 'Myself',
+                    'sticker_reimbursement_notes': 'Material payout',
+                },
+                headers={'Authorization': 'Basic dGVzdC11c2VyOnRlc3QtcGFzc3dvcmQ='},
+            )
+
+        self.assertEqual(sale_response.status_code, 302)
+        self.assertEqual(reimbursement_response.status_code, 302)
+        add_sticker_sale.assert_called_once_with(
+            dt.date(2027, 1, 2),
+            'League Player',
+            3,
+            Decimal('8.00'),
+        )
+        add_sticker_reimbursement.assert_called_once_with(
+            dt.date(2027, 1, 3),
+            Decimal('20.00'),
+            'Myself',
+            'Material payout',
         )
 
     def test_ace_pot_addition_and_cash_out_are_recorded(self):

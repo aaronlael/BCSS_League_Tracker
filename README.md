@@ -1,69 +1,32 @@
-# Breaking Chains Sober Sundays League Tracker
+# BCSS League Tracker
 
-A Flask app for tracking the Breaking Chains Sober Sundays disc golf league. It supports player sign-in, score entry, bag-tag tracking, league payouts, closest-to-pin entries, and player history.
-
-## Features
-
-- Register players and their payout, ace-pot, and CTP participation.
-- Import round results from a UDisc event or enter placements manually.
-- Calculate payouts and update bag-tag holders from round results.
-- Review current tags, tag history, round results, CTPs, and handicaps.
-- Suggest known player names during sign-in and fill in their latest recorded tag.
-- Record $10 tag sales by season, with buyer autocomplete, tag numbers, and annual totals.
-- Review the daily cash summary for pay-for-play, CTP, ace-pot, and flex CTP contributions.
-- Keep player and round data in the league's MySQL database.
-- Scrape upcoming UDisc league events and update their scoreboard URLs.
-
-## Project layout
-
-```text
-.
-├── static/              # Images and other static assets
-├── templates/           # Flask/Jinja templates
-├── tests/               # Unit tests
-├── cron_scrap_job.py    # Sync upcoming UDisc events to MySQL
-├── db.py                # MySQL queries and persistence
-├── flask_app.py         # Flask application and routes
-├── payout.py            # League payout calculations
-├── run_scraper.sh       # Scheduled-task entry point for the scraper
-└── requirements.txt     # Python dependencies
-```
+Flask app for the Breaking Chains Sober Sundays disc golf league. Tracks player sign-ins, scores, bag tags, payouts, CTPs, ace-pot activity, tag sales, and round history. It also imports UDisc results and syncs upcoming event scoreboards.
 
 ## Requirements
 
-- Python 3.10 (the deployed PythonAnywhere runtime)
-- A reachable MySQL database with the BCSS league tables
-- Chrome/Chromium and a compatible Selenium WebDriver to run the UDisc schedule scraper
+- Python 3.10
+- MySQL database with the BCSS league tables
+- Chrome/Chromium and Selenium WebDriver for the UDisc scraper
 
-## Configuration
+## Setup
 
-Copy `.env.example` to `.env` and fill in the values for your environment. The Flask app uses `secret_key`, `site_user`, and `site_pw` for its Flask secret key and HTTP Basic Auth. After a successful Basic Auth check, the app remembers the browser in a signed, HTTP-only `bcss_session` cookie for a fixed three hours. The cookie name is separate from the Putting League app's session cookie. All form submissions use session-bound CSRF tokens, including the public CTP form. Database access uses `host`, `user`, `password`, and `database`.
+Create and activate a virtual environment, install dependencies, and configure `.env`:
 
-The scraper loads the same `.env` file from the directory containing `cron_scrap_job.py`. Keep real credentials only in `.env`; Git ignores it. Never commit credentials or paste them into source files. Keep `COOKIE_SECURE=true` for HTTPS deployments; set it to `false` only for local development over plain HTTP.
+```bash
+python -m pip install -r requirements.txt
+```
 
-## Local development
+Copy `.env.example` to `.env`. Set `secret_key`, `site_user`, `site_pw`, `host`, `user`, `password`, and `database`. Keep credentials private; `.env` is ignored by Git. Set `COOKIE_SECURE=false` only for local HTTP development; use `true` for HTTPS.
 
-1. Create and activate a virtual environment.
-2. Install dependencies:
+Run locally:
 
-   ```bash
-   python -m pip install -r requirements.txt
-   ```
+```bash
+flask --app flask_app run --debug
+```
 
-3. Copy `.env.example` to `.env`, enter local credentials, and ensure the configured MySQL database is reachable.
-4. Start the development server:
-
-   ```bash
-   flask --app flask_app run --debug
-   ```
-
-5. For local HTTP development, set `COOKIE_SECURE=false` in `.env`. Open <http://127.0.0.1:5000/> and enter the configured Basic Auth credentials.
-
-The development server is for local use only. Use the existing WSGI configuration for deployment.
+Visit <http://127.0.0.1:5000/> and sign in with the configured Basic Auth credentials. The app uses a signed, HTTP-only `bcss_session` cookie with a three-hour lifetime and session-bound CSRF protection. Use the existing WSGI configuration for deployment.
 
 ## Tests
-
-Run the unit tests with the standard library:
 
 ```bash
 python -m unittest discover -s tests -v
@@ -71,63 +34,67 @@ python -m unittest discover -s tests -v
 
 The round workflow test uses a mocked UDisc scoreboard and an isolated in-memory SQLite database; other database calls are stubbed, so a live league database is not required.
 
-### League utility tables
+## Database setup
 
-Before deploying the tag sales page and ace pot tracker, create their MySQL tables in the configured league database:
+Create these utility tables in the configured MySQL database before using tag sales or the ace-pot tracker:
 
 ```sql
 CREATE TABLE BCSS_Tag_Sales (
-    id INT NOT NULL AUTO_INCREMENT,
+    id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     season_year SMALLINT UNSIGNED NOT NULL,
     sale_date DATE NOT NULL,
     buyer_name VARCHAR(255) NOT NULL,
     tag_number INT UNSIGNED NOT NULL,
-    PRIMARY KEY (id),
     UNIQUE KEY uq_bcss_tag_sales_season_tag (season_year, tag_number),
     KEY idx_bcss_tag_sales_season_date (season_year, sale_date, id)
 );
 
 CREATE TABLE BCSS_Ace_Pot_Transactions (
-    id INT NOT NULL AUTO_INCREMENT,
+    id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     transaction_date DATE NOT NULL,
     transaction_type ENUM('contribution', 'addition', 'cash_out') NOT NULL,
     amount DECIMAL(10, 2) NOT NULL,
     player_name VARCHAR(255),
-    PRIMARY KEY (id),
     KEY idx_bcss_ace_pot_date (transaction_date, id)
+);
+
+CREATE TABLE BCSS_Sticker_Sales (
+    id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    sale_date DATE NOT NULL,
+    buyer_name VARCHAR(255),
+    quantity INT UNSIGNED NOT NULL,
+    gross_amount DECIMAL(10, 2) NOT NULL,
+    material_recovery_amount DECIMAL(10, 2) NOT NULL,
+    net_proceeds DECIMAL(10, 2) NOT NULL,
+    KEY idx_bcss_sticker_sales_date (sale_date, id)
+);
+
+CREATE TABLE BCSS_Sticker_Reimbursements (
+    id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    reimbursement_date DATE NOT NULL,
+    amount DECIMAL(10, 2) NOT NULL,
+    paid_to VARCHAR(255) NOT NULL,
+    notes VARCHAR(255),
+    KEY idx_bcss_sticker_reimbursements_date (reimbursement_date, id)
 );
 ```
 
-Tag sales are tracked independently for each season, starting in 2027. The page lists seasons from 2027 onward and the total is calculated at $10 per recorded tag.
+Tag sales are tracked by season (2027 onward) at $10 per tag. The ace pot carries over between years: checked sign-ins contribute $1, while manual additions and named cash-outs are recorded as transactions. Cash-outs cannot exceed the current balance; record any existing balance as an opening addition.
 
-The ace pot carries forward between years. Each successful sign-in with Ace Pot checked adds a $1 contribution atomically with the player entry. Manual additions and cash-outs are recorded in the transaction table; cash-outs require a player name and cannot exceed the current balance. If there is already money in the ace pot when enabling tracking, record its opening balance using the Add to the pot form.
+Sticker sales record the actual gross amount entered for the sale. Up to $1 per sale is reserved toward the $92 material cost, and a separate reimbursement record marks when that collected recovery is paid back to the owner.
 
-## Deploying on PythonAnywhere
+## PythonAnywhere deployment
 
-This app shares the existing PythonAnywhere deployment with the Putting League app. Putting League is served at `/`, BCSS at `/bcss`, and Medication Tracker at `/medication`. Keep the existing web app and update its WSGI routes and static-file mappings accordingly.
+BCSS shares a PythonAnywhere deployment with the Putting League app. The shared WSGI adapter serves Putting League at `/`, BCSS at `/bcss`, and Medication Tracker at `/medication`. BCSS templates generate links with Flask `url_for()` so they include the `/bcss` prefix.
 
-1. Back up the current code and WSGI configuration.
-2. Pull this repository into the existing BCSS app directory.
-3. Install dependencies into the Python 3.10 environment used by the web app. Since packages are shared with the other app, review dependency changes before installing:
+Back up the app and WSGI configuration before updating. Install dependencies in the web app's Python 3.10 environment (review changes first because packages are shared):
 
-   ```bash
-   python3.10 -m pip install --user -r requirements.txt
-   ```
+```bash
+python3.10 -m pip install --user -r requirements.txt
+```
 
-4. Keep the BCSS `.env` alongside `flask_app.py`, with the keys listed in `.env.example`. The existing WSGI configuration must load those values before importing the app.
-5. Map `/static/` to Putting League's `static/`, `/bcss/static/` to BCSS's `static/`, and `/medication/static/` to Putting League's `static/`, then reload the web app.
-6. Confirm Putting League, BCSS, and Medication Tracker load at `/`, `/bcss`, and `/medication`, respectively. Review the PythonAnywhere error log if the reload fails.
+Keep `.env` beside `flask_app.py`, and ensure WSGI loads its values before importing the app. In PythonAnywhere static files, map `/static/` to Putting League's `static/`, `/bcss/static/` to BCSS's `static/`, and `/medication/static/` to Putting League's `static/`. Reload the web app and confirm Putting League, BCSS, and Medication Tracker work at their respective paths.
 
-### Scheduled UDisc scraper
+### UDisc scheduled task
 
-Configure the PythonAnywhere scheduled task to run `run_scraper.sh` from this repository. It invokes the scraper from the script's own directory, so the task does not depend on its starting directory. The scraper reads the same private `.env` file and writes upcoming event dates and scoreboard URLs to MySQL.
-
-The scraper requires a working Chrome/Chromium and Selenium WebDriver installation. Verify those are available in the scheduled-task environment before enabling it.
-
-## Roadmap
-
-- Season reset and league setup.
-- Bag-tag activity history endpoints for QR codes.
-- Season points for round finishers.
-- Additional player management and UDisc name-matching improvements.
-- Ace-pot tracking and payout workflow.
+Schedule `run_scraper.sh`. It runs from its own directory, reads the same `.env`, and updates upcoming event dates and scoreboard URLs in MySQL. Ensure Chrome/Chromium and Selenium WebDriver are available in the scheduled-task environment.

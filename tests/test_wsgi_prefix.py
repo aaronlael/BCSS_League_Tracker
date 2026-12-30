@@ -60,6 +60,18 @@ class WSGIPrefixTemplateTests(unittest.TestCase):
             total=0,
             ace_pot_balance=0,
             ace_pot_transactions=[],
+            sticker_sales=[],
+            sticker_reimbursements=[],
+            sticker_summary={
+                'gross_sales': 0,
+                'recovery_collected': 0,
+                'net_proceeds': 0,
+                'reimbursed': 0,
+                'still_owed': 92,
+                'available_for_reimbursement': 0,
+            },
+            combined_sales_pot=0,
+            net_shared_sales_pot=0,
         )
         self.assertIn('"/bcss/individuals/autocomplete"', tag_sales)
 

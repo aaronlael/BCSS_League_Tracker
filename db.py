@@ -7,6 +7,7 @@ import pytz
 from tag_history import select_current_tag_holders
 
 MOUNTAIN_TZ = pytz.timezone('America/Denver')
+STICKER_MATERIAL_COST = Decimal("92.00")
 
 
 def connect_to_mysql() -> tuple:
@@ -670,6 +671,198 @@ def add_tag_sale(year: int, sale_date, buyer_name: str, tag_number: int) -> tupl
         return True, None
     except mysql.connector.Error as err:
         print(f"Error recording tag sale: {err}")
+        mydb.rollback()
+        return False, str(err)
+    finally:
+        if mycursor:
+            mycursor.close()
+        if mydb and mydb.is_connected():
+            mydb.close()
+
+
+def get_sticker_summary() -> tuple:
+    """Return sticker sales, reimbursements, and material-cost recovery balances."""
+    mydb, error_message = connect_to_mysql()
+    if error_message:
+        print(f"Database connection issue: {error_message}")
+        return None, None, None, error_message
+
+    mycursor = None
+    try:
+        mycursor = mydb.cursor()
+        mycursor.execute("""
+            SELECT sale_date, buyer_name, quantity, gross_amount,
+                   material_recovery_amount, net_proceeds
+            FROM BCSS_Sticker_Sales
+            ORDER BY sale_date DESC, id DESC
+        """)
+        sales = mycursor.fetchall()
+        mycursor.execute("""
+            SELECT reimbursement_date, amount, paid_to, notes
+            FROM BCSS_Sticker_Reimbursements
+            ORDER BY reimbursement_date DESC, id DESC
+        """)
+        reimbursements = mycursor.fetchall()
+
+        mycursor.execute("""
+            SELECT
+                COALESCE(SUM(gross_amount), 0),
+                COALESCE(SUM(material_recovery_amount), 0),
+                COALESCE(SUM(net_proceeds), 0)
+            FROM BCSS_Sticker_Sales
+        """)
+        gross, recovery_collected, net_proceeds = mycursor.fetchone()
+        mycursor.execute("""
+            SELECT COALESCE(SUM(amount), 0)
+            FROM BCSS_Sticker_Reimbursements
+        """)
+        reimbursed = mycursor.fetchone()[0]
+
+        recovery_collected = Decimal(str(recovery_collected))
+        reimbursed = Decimal(str(reimbursed))
+        summary = {
+            "gross_sales": Decimal(str(gross)),
+            "recovery_collected": recovery_collected,
+            "net_proceeds": Decimal(str(net_proceeds)),
+            "reimbursed": reimbursed,
+            "still_owed": max(STICKER_MATERIAL_COST - reimbursed, Decimal("0")),
+            "available_for_reimbursement": max(
+                recovery_collected - reimbursed,
+                Decimal("0"),
+            ),
+        }
+        return sales, reimbursements, summary, None
+    except mysql.connector.Error as err:
+        print(f"Error retrieving sticker sales: {err}")
+        return None, None, None, str(err)
+    finally:
+        if mycursor:
+            mycursor.close()
+        if mydb and mydb.is_connected():
+            mydb.close()
+
+
+def add_sticker_sale(
+    sale_date,
+    buyer_name: str | None,
+    quantity: int,
+    gross_amount: Decimal,
+) -> tuple:
+    """Record a sticker sale and reserve up to $1 toward material cost."""
+    if quantity <= 0:
+        return False, "Sticker quantity must be positive."
+    if not gross_amount.is_finite() or gross_amount <= 0:
+        return False, "Gross amount must be greater than zero."
+    try:
+        rounded_amount = gross_amount.quantize(Decimal("0.01"))
+    except InvalidOperation:
+        return False, "Gross amount cannot have more than two decimal places."
+    if gross_amount != rounded_amount:
+        return False, "Gross amount cannot have more than two decimal places."
+
+    mydb, error_message = connect_to_mysql()
+    if error_message:
+        print(f"Database connection issue: {error_message}")
+        return False, error_message
+
+    mycursor = None
+    try:
+        mycursor = mydb.cursor()
+        mycursor.execute("""
+            SELECT COALESCE(SUM(material_recovery_amount), 0)
+            FROM BCSS_Sticker_Sales
+            FOR UPDATE
+        """)
+        recovery_collected = Decimal(str(mycursor.fetchone()[0]))
+        recovery_remaining = max(
+            STICKER_MATERIAL_COST - recovery_collected,
+            Decimal("0"),
+        )
+        material_recovery = min(Decimal("1.00"), recovery_remaining)
+        net_proceeds = gross_amount - material_recovery
+
+        mycursor.execute("""
+            INSERT INTO BCSS_Sticker_Sales (
+                sale_date, buyer_name, quantity, gross_amount,
+                material_recovery_amount, net_proceeds
+            )
+            VALUES (%s, %s, %s, %s, %s, %s)
+        """, (
+            sale_date,
+            buyer_name or None,
+            quantity,
+            gross_amount,
+            material_recovery,
+            net_proceeds,
+        ))
+        mydb.commit()
+        return True, None
+    except mysql.connector.Error as err:
+        print(f"Error recording sticker sale: {err}")
+        mydb.rollback()
+        return False, str(err)
+    finally:
+        if mycursor:
+            mycursor.close()
+        if mydb and mydb.is_connected():
+            mydb.close()
+
+
+def add_sticker_reimbursement(
+    reimbursement_date,
+    amount: Decimal,
+    paid_to: str,
+    notes: str | None = None,
+) -> tuple:
+    """Record a payout to the owner using collected sticker material recovery."""
+    if not paid_to:
+        return False, "Enter who received the reimbursement."
+    if not amount.is_finite() or amount <= 0:
+        return False, "Reimbursement amount must be greater than zero."
+    try:
+        rounded_amount = amount.quantize(Decimal("0.01"))
+    except InvalidOperation:
+        return False, "Reimbursement amount cannot have more than two decimal places."
+    if amount != rounded_amount:
+        return False, "Reimbursement amount cannot have more than two decimal places."
+
+    mydb, error_message = connect_to_mysql()
+    if error_message:
+        print(f"Database connection issue: {error_message}")
+        return False, error_message
+
+    mycursor = None
+    try:
+        mycursor = mydb.cursor()
+        mycursor.execute("""
+            SELECT COALESCE(SUM(material_recovery_amount), 0)
+            FROM BCSS_Sticker_Sales
+            FOR UPDATE
+        """)
+        recovery_collected = mycursor.fetchone()[0]
+        mycursor.execute("""
+            SELECT COALESCE(SUM(amount), 0)
+            FROM BCSS_Sticker_Reimbursements
+            FOR UPDATE
+        """)
+        reimbursed = mycursor.fetchone()[0]
+        available = (
+            Decimal(str(recovery_collected))
+            - Decimal(str(reimbursed))
+        )
+        if amount > available:
+            return False, "Reimbursement cannot exceed collected material recovery."
+
+        mycursor.execute("""
+            INSERT INTO BCSS_Sticker_Reimbursements (
+                reimbursement_date, amount, paid_to, notes
+            )
+            VALUES (%s, %s, %s, %s)
+        """, (reimbursement_date, amount, paid_to, notes or None))
+        mydb.commit()
+        return True, None
+    except mysql.connector.Error as err:
+        print(f"Error recording sticker reimbursement: {err}")
         mydb.rollback()
         return False, str(err)
     finally:

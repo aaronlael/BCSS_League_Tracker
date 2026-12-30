@@ -4,7 +4,35 @@ import hmac
 import secrets
 from auth import requires_auth
 from decimal import Decimal, InvalidOperation
-from db import add_player, add_ctp, get_ctp, get_ctp_wrap, get_players, get_player_for_tag_on_date, get_player_history, get_player_most_recent_tag, get_tag_history, get_tag_holders, update_player_place, update_tag_out, wrap_up, get_players_detailed, delete_player, return_users_from_individuals, get_player_stats_by_tag, get_scoreboard_url, get_todays_player_handicaps, get_tag_sale_years, get_tag_sales, add_tag_sale, get_ace_pot_summary, add_ace_pot_transaction
+from db import (
+    add_ace_pot_transaction,
+    add_ctp,
+    add_player,
+    add_sticker_reimbursement,
+    add_sticker_sale,
+    add_tag_sale,
+    delete_player,
+    get_ace_pot_summary,
+    get_ctp,
+    get_ctp_wrap,
+    get_player_for_tag_on_date,
+    get_player_history,
+    get_player_most_recent_tag,
+    get_player_stats_by_tag,
+    get_players,
+    get_players_detailed,
+    get_scoreboard_url,
+    get_sticker_summary,
+    get_tag_history,
+    get_tag_holders,
+    get_tag_sale_years,
+    get_tag_sales,
+    get_todays_player_handicaps,
+    return_users_from_individuals,
+    update_player_place,
+    update_tag_out,
+    wrap_up,
+)
 from disc_choice import punishment
 from flask import (
     Flask,
@@ -384,6 +412,109 @@ def tag_sales():
 
     if request.method == "POST":
         action = request.form.get("action", "tag_sale")
+        if action == "sticker_sale":
+            sale_date_value = request.form.get("sticker_sale_date", "").strip()
+            buyer_name = request.form.get("sticker_buyer_name", "").strip()
+            quantity_value = request.form.get("sticker_quantity", "").strip()
+            gross_amount_value = request.form.get("sticker_gross_amount", "").strip()
+            try:
+                sale_date = dt.datetime.strptime(
+                    sale_date_value,
+                    "%Y-%m-%d",
+                ).date()
+                quantity = int(quantity_value)
+                gross_amount = Decimal(gross_amount_value)
+                rounded_amount = gross_amount.quantize(Decimal("0.01"))
+            except (InvalidOperation, ValueError):
+                sale_date = None
+                quantity = 0
+                gross_amount = Decimal("0")
+                rounded_amount = gross_amount
+
+            if (
+                sale_date is None
+                or sale_date.year != selected_year
+                or quantity <= 0
+                or not gross_amount.is_finite()
+                or gross_amount <= 0
+                or gross_amount != rounded_amount
+            ):
+                flash(
+                    "Enter a valid sticker sale date, positive quantity, "
+                    "and gross amount.",
+                    "error",
+                )
+            else:
+                added, add_error = add_sticker_sale(
+                    sale_date,
+                    buyer_name or None,
+                    quantity,
+                    gross_amount,
+                )
+                if added:
+                    flash(
+                        f"{quantity} sticker(s) sold for ${gross_amount:.2f}.",
+                        "success",
+                    )
+                else:
+                    flash(f"Could not record sticker sale: {add_error}", "error")
+            return redirect(url_for("tag_sales", year=selected_year))
+
+        if action == "sticker_reimbursement":
+            reimbursement_date_value = request.form.get(
+                "sticker_reimbursement_date",
+                "",
+            ).strip()
+            amount_value = request.form.get(
+                "sticker_reimbursement_amount",
+                "",
+            ).strip()
+            paid_to = request.form.get("sticker_paid_to", "").strip()
+            notes = request.form.get("sticker_reimbursement_notes", "").strip()
+            try:
+                reimbursement_date = dt.datetime.strptime(
+                    reimbursement_date_value,
+                    "%Y-%m-%d",
+                ).date()
+                amount = Decimal(amount_value)
+                rounded_amount = amount.quantize(Decimal("0.01"))
+            except (InvalidOperation, ValueError):
+                reimbursement_date = None
+                amount = Decimal("0")
+                rounded_amount = amount
+
+            if (
+                reimbursement_date is None
+                or reimbursement_date.year != selected_year
+                or not paid_to
+                or not amount.is_finite()
+                or amount <= 0
+                or amount != rounded_amount
+            ):
+                flash(
+                    "Enter a valid reimbursement date, recipient, "
+                    "and positive amount.",
+                    "error",
+                )
+            else:
+                added, add_error = add_sticker_reimbursement(
+                    reimbursement_date,
+                    amount,
+                    paid_to,
+                    notes or None,
+                )
+                if added:
+                    flash(
+                        f"${amount:.2f} reimbursement recorded for {paid_to}.",
+                        "success",
+                    )
+                else:
+                    flash(
+                        f"Could not record sticker reimbursement: {add_error}",
+                        "error",
+                    )
+            return redirect(url_for("tag_sales", year=selected_year))
+
         if action in {"ace_pot_add", "ace_pot_cash_out"}:
             amount_value = request.form.get("amount", "").strip()
             player_name = request.form.get("player_name", "").strip()
@@ -467,6 +598,12 @@ def tag_sales():
     ace_pot_balance, ace_pot_transactions, error = get_ace_pot_summary()
     if error:
         return error
+    sticker_sales, sticker_reimbursements, sticker_summary, error = (
+        get_sticker_summary()
+    )
+    if error:
+        return error
+    tag_sales_total = len(sales) * 10
     today = dt.datetime.now(MOUNTAIN_TZ).date()
     default_sale_date = (
         today if today.year == selected_year
@@ -478,9 +615,21 @@ def tag_sales():
         years=available_years,
         selected_year=selected_year,
         default_sale_date=default_sale_date.isoformat(),
-        total=len(sales) * 10,
+        total=tag_sales_total,
         ace_pot_balance=ace_pot_balance,
         ace_pot_transactions=ace_pot_transactions,
+        sticker_sales=sticker_sales,
+        sticker_reimbursements=sticker_reimbursements,
+        sticker_summary=sticker_summary,
+        combined_sales_pot=(
+            Decimal(str(tag_sales_total))
+            + Decimal(str(sticker_summary["gross_sales"]))
+        ),
+        net_shared_sales_pot=(
+            Decimal(str(tag_sales_total))
+            + Decimal(str(sticker_summary["gross_sales"]))
+            - Decimal(str(sticker_summary["reimbursed"]))
+        ),
     )
 
 
